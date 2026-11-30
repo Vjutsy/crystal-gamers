@@ -13,7 +13,7 @@ import { CreatePolyhedron } from "@babylonjs/core/Meshes/Builders/polyhedronBuil
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
-import { type HeroId, heroes, initPhysics, isHeroId, PhysicsWorld, SIM_DT, testLevel } from "@cg/shared";
+import { type HeroId, heroes, initPhysics, isHeroId, levelById, PhysicsWorld, SIM_DT } from "@cg/shared";
 import { RavenView } from "./boss-view.ts";
 import { maybeShowDebugPanel } from "./debug-panel.ts";
 import { RunnerView, runnerMats } from "./enemy-view.ts";
@@ -22,6 +22,7 @@ import { tr } from "./i18n.ts";
 import { bindKeyboard, bindMouse, readInput, setAim } from "./input.ts";
 import { buildCheckpoints, buildLevel, makeMaterial } from "./level-view.ts";
 import { inviteLink, runLobby } from "./lobby.ts";
+import { currentLevelId } from "./net.ts";
 import { PropView } from "./prop-view.ts";
 import { type Frame, NetSession, type Session, SoloSession } from "./session.ts";
 import { ThrownWeapon } from "./weapon-view.ts";
@@ -64,7 +65,7 @@ const shadows = new ShadowGenerator(2048, sun);
 shadows.useBlurExponentialShadowMap = true;
 
 // --- Level: one data source for visuals and physics ------------------------------
-const level = testLevel;
+const level = levelById(currentLevelId());
 buildLevel(scene, level, shadows);
 
 // --- Crystals ---------------------------------------------------------------------
@@ -215,7 +216,7 @@ async function start() {
   const choice = await runLobby();
   const net = choice.kind === "online" ? choice.net : null;
   const session: Session = net
-    ? new NetSession(world, net, testLevel.arena ?? null)
+    ? new NetSession(world, net, level.arena ?? null)
     : new SoloSession(world, level, soloHero(choice.kind === "solo" ? choice.hero : "rubfir"));
   if (net) showInvite(net.roomId);
   else $("status").textContent = tr.solo;

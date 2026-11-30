@@ -1,6 +1,7 @@
 import {
   addHero,
   createGame,
+  DEFAULT_LEVEL,
   type GameState as Game,
   generateRoomCode,
   HERO_IDS,
@@ -11,6 +12,10 @@ import {
   type InputMessage,
   initPhysics,
   isHeroId,
+  isLevelId,
+  type Level,
+  type LevelId,
+  levelById,
   MAX_PLAYERS,
   NO_INPUT,
   PATCH_HZ,
@@ -19,7 +24,6 @@ import {
   SIM_DT,
   sanitizeInputMessage,
   stepGame,
-  testLevel,
 } from "@cg/shared";
 import { type Client, Room, ServerError } from "@colyseus/core";
 import {
@@ -69,9 +73,13 @@ export class GameRoom extends Room<{ state: GameState }> {
   private world!: PhysicsWorld;
   private game!: Game;
   private seats = new Map<string, Seat>();
-  private readonly level = testLevel;
+  private level: Level = levelById(DEFAULT_LEVEL);
+  private levelId: LevelId = DEFAULT_LEVEL;
 
-  override async onCreate() {
+  override async onCreate(options?: { level?: unknown }) {
+    // The creator picks the level (SPEC-0005); joiners learn it from /room/:code.
+    this.levelId = isLevelId(options?.level) ? options.level : DEFAULT_LEVEL;
+    this.level = levelById(this.levelId);
     this.roomId = generateRoomCode(Math.random);
     await initPhysics();
     this.world = new PhysicsWorld(this.level);
@@ -120,7 +128,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   /** Lets the lobby show who has which hero before joining (GET /room/:code). */
   private publishTaken() {
     const taken = [...this.state.players.values()].map((p) => ({ hero: p.hero, name: p.name }));
-    void this.setMatchmaking({ metadata: { taken } });
+    void this.setMatchmaking({ metadata: { taken, level: this.levelId } });
   }
 
   override async onDrop(client: Client) {

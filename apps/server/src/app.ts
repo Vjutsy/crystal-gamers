@@ -31,7 +31,12 @@ export function createGameServer() {
         const code = normalizeRoomCode(req.params.code ?? "");
         const room = code ? await matchMaker.getRoomById(code) : undefined;
         if (!room) return res.status(404).json({ exists: false });
-        res.json({ exists: true, taken: room.metadata?.taken ?? [], full: room.clients >= room.maxClients });
+        res.json({
+          exists: true,
+          taken: room.metadata?.taken ?? [],
+          level: room.metadata?.level ?? null,
+          full: room.clients >= room.maxClients,
+        });
       });
     },
   });
