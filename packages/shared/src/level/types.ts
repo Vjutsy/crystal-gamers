@@ -60,11 +60,25 @@ export interface Checkpoint {
 
 export type LevelObject = Spring | Booster | Spikes | Checkpoint;
 
+/**
+ * Solid things weapons can hit (SPEC-0003): a training dummy that only flinches, or a crate
+ * that breaks (weapon hits, Emi's ramming spin, Rubfir's slam).
+ */
+export interface Prop {
+  kind: "dummy" | "crate";
+  /** Centre of the base, on the ground. */
+  pos: Vec3;
+  /** Rotation around Y, degrees. */
+  yaw?: number;
+}
+
 export interface Level {
   name: string;
   spawn: Vec3;
   solids: Solid[];
   objects?: LevelObject[];
+  /** Weapon targets: dummies and breakable crates. */
+  props?: Prop[];
   /** Crystal pickups (centre positions). */
   crystals?: Vec3[];
 }

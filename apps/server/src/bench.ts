@@ -4,7 +4,7 @@
  *   pnpm --filter @cg/server bench wss://host      → loads a deployed server, reads its /health
  * Optional second argument: seconds (default 30).
  */
-import { GAME_ROOM, type InputFrame, MAX_PLAYERS, SIM_DT } from "@cg/shared";
+import { GAME_ROOM, type InputFrame, MAX_PLAYERS, NO_INPUT, SIM_DT } from "@cg/shared";
 import { Client, type Room } from "@colyseus/sdk";
 
 const target = process.argv[2];
@@ -37,6 +37,11 @@ const timer = setInterval(() => {
   rooms.forEach((room, i) => {
     const a = frame / 90 + i * 1.6;
     const input: InputFrame = {
+      ...NO_INPUT,
+      aimX: Math.cos(a),
+      aimZ: Math.sin(a),
+      attack: (frame + i * 7) % 40 < 3,
+      throw: (frame + i * 30) % 120 < 2,
       moveX: Math.cos(a),
       moveZ: Math.sin(a),
       jump: (frame + i * 20) % 80 < 10,

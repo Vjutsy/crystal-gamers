@@ -15,12 +15,19 @@ beforeAll(async () => {
 describe("input sanitising", () => {
   it("clamps and fills invalid fields", () => {
     expect(sanitizeInput({ moveX: 5, moveZ: Number.NaN, jump: "yes", interact: true })).toEqual({
+      ...NO_INPUT,
       moveX: 1,
-      moveZ: 0,
-      jump: false,
-      spin: false,
       interact: true,
     });
+  });
+
+  it("turns the aim into a unit direction (or none)", () => {
+    const a = sanitizeInput({ aimX: 0.3, aimZ: 0.4, attack: true, throw: 1 });
+    expect(a.aimX).toBeCloseTo(0.6);
+    expect(a.aimZ).toBeCloseTo(0.8);
+    expect(a.attack).toBe(true);
+    expect(a.throw).toBe(false);
+    expect(sanitizeInput({ aimX: 0, aimZ: 0 }).aimX).toBe(0);
   });
 
   it("rejects garbage messages", () => {
@@ -38,6 +45,7 @@ describe("prediction and reconciliation", () => {
     return Array.from({ length: n }, (_, i) => ({
       seq: i + 1,
       input: {
+        ...NO_INPUT,
         moveX: rng() * 2 - 1,
         moveZ: rng() * 2 - 1,
         jump: rng() < 0.1,

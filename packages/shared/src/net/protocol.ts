@@ -13,12 +13,26 @@ export function sanitizeInput(msg: unknown): InputFrame {
   const m = msg as Record<string, unknown>;
   const num = (v: unknown) =>
     typeof v === "number" && Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0;
+  let aimX = num(m.aimX);
+  let aimZ = num(m.aimZ);
+  const aim = Math.hypot(aimX, aimZ);
+  if (aim > 1e-6) {
+    aimX /= aim;
+    aimZ /= aim;
+  } else {
+    aimX = 0;
+    aimZ = 0;
+  }
   return {
     moveX: num(m.moveX),
     moveZ: num(m.moveZ),
     jump: m.jump === true,
     spin: m.spin === true,
     interact: m.interact === true,
+    aimX,
+    aimZ,
+    attack: m.attack === true,
+    throw: m.throw === true,
   };
 }
 

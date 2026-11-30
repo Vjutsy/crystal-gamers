@@ -5,6 +5,7 @@ import {
   type GameState,
   type HeroId,
   type HeroState,
+  heroes,
   heroTuning,
   type InputFrame,
   InputHistory,
@@ -34,6 +35,10 @@ export interface Frame {
   scattered: { id: number; pos: Vec3; fading: boolean }[];
   checkpoint: Vec3;
   others: { id: string; name: string; hero: HeroId; connected: boolean; look: HeroLook }[];
+  /** Dummies and crates (level order): broken ones are hidden, hit ones flash. */
+  props: { broken: boolean; flash: number }[];
+  /** Thrown weapons; `from` = the thrower's position (for the whip's rope). */
+  projectiles: { id: number; pos: Vec3; hero: HeroId; from: Vec3 | null; stuck: boolean }[];
   /** New HUD status line, or null to keep the old one. */
   status: string | null;
 }
@@ -76,9 +81,27 @@ export class SoloSession implements Session {
   frame(alpha: number): Frame {
     const h = this.hero();
     const g = this.game;
+    const mine = g.projectiles.some((p) => p.owner === SoloSession.ME);
+    const pos = lerp(this.prev.pos, h.mover.pos, alpha);
     return {
       myHero: h.hero,
-      me: { ...h.mover, pos: lerp(this.prev.pos, h.mover.pos, alpha), downed: h.downed, invuln: h.invuln },
+      me: {
+        ...h.mover,
+        pos,
+        downed: h.downed,
+        invuln: h.invuln,
+        aim: h.weapon.aim,
+        attackT: h.weapon.attackT,
+        weaponOut: mine,
+      },
+      props: g.props.map((p) => ({ broken: p.broken, flash: p.flash })),
+      projectiles: g.projectiles.map((p) => ({
+        id: p.id,
+        pos: p.pos,
+        hero: p.hero,
+        from: pos,
+        stuck: p.phase === "stuck",
+      })),
       myName: null,
       crystals: h.crystals,
       taken: (id) => g.crystals.find((c) => c.id === id)?.taken ?? false,
@@ -107,6 +130,11 @@ export class NetSession implements Session {
   private smoother = new CorrectionSmoother();
   private buffers = new Map<string, SampleBuffer>();
   private snap: Snapshot | null = null;
+  /** Own swing shown at once (the server confirms hits): cooldown and time since the swing. */
+  private swingCd = 0;
+  private swingT = 99;
+  private aim = { x: 0, z: 1 };
+  private projBuffers = new Map<number, SampleBuffer>();
 
   constructor(
     private world: PhysicsWorld,
@@ -130,6 +158,15 @@ export class NetSession implements Session {
     this.history.push({ seq: this.seq, input });
     this.net.send(this.seq, input);
     const me = this.mine();
+    this.swingCd = Math.max(0, this.swingCd - SIM_DT);
+    this.swingT = Math.min(99, this.swingT + SIM_DT);
+    if (me && me.downed <= 0) {
+      if (input.aimX !== 0 || input.aimZ !== 0) this.aim = { x: input.aimX, z: input.aimZ };
+      if (input.attack && this.swingCd <= 0) {
+        this.swingCd = heroes[me.hero].weapon.melee.cooldown;
+        this.swingT = 0;
+      }
+    }
     if (!this.pred || !this.snap || !me || me.downed > 0) return;
     const t = heroTuning(me.hero);
     this.prev = this.pred;
@@ -157,6 +194,20 @@ export class NetSession implements Session {
       b.push({ t: now, pos: p.mover.pos });
     }
     for (const id of this.buffers.keys()) if (!s.players.has(id)) this.buffers.delete(id);
+    for (const p of s.projectiles) {
+      let b = this.projBuffers.get(p.id);
+      if (!b) {
+        b = new SampleBuffer();
+        this.projBuffers.set(p.id, b);
+      }
+      b.push({ t: now, pos: p.pos });
+    }
+    const flying = new Set(s.projectiles.map((p) => p.id));
+    for (const id of this.projBuffers.keys()) if (!flying.has(id)) this.projBuffers.delete(id);
+    // Crates broken on the server stop blocking our predicted movement too.
+    s.props.forEach((p, i) => {
+      if (p.broken && this.world.hasProp(i)) this.world.removeProp(i);
+    });
 
     const me = s.players.get(this.net.sessionId);
     if (!me) return;
@@ -217,7 +268,15 @@ export class NetSession implements Session {
           name: p.name,
           hero: p.hero,
           connected: p.connected,
-          look: { ...p.mover, pos: at, downed: p.downed, invuln: p.invuln },
+          look: {
+            ...p.mover,
+            pos: at,
+            downed: p.downed,
+            invuln: p.invuln,
+            aim: p.aim,
+            attackT: p.attackT,
+            weaponOut: (s.projectiles ?? []).some((pr) => pr.owner === id),
+          },
         });
       }
     }
@@ -230,6 +289,9 @@ export class NetSession implements Session {
         rolling: pred?.rolling ?? false,
         pounding: pred?.pounding ?? false,
         dash: pred?.dash ?? 0,
+        aim: this.aim,
+        attackT: this.swingT,
+        weaponOut: (s?.projectiles ?? []).some((p) => p.owner === this.net.sessionId),
         downed: me?.downed ?? 0,
         invuln: me?.invuln ?? 0,
       },
@@ -239,6 +301,19 @@ export class NetSession implements Session {
       scattered: (s?.scattered ?? []).map((c) => ({ ...c, fading: false })),
       checkpoint: s?.checkpoint ?? { x: 0, y: 0, z: 0 },
       others,
+      props: s?.props ?? [],
+      projectiles: (s?.projectiles ?? []).map((p) => {
+        const owner =
+          p.owner === this.net.sessionId ? { x: pos.x + o.x, y: pos.y + o.y, z: pos.z + o.z } : null;
+        const from = owner ?? others.find((x) => x.id === p.owner)?.look.pos ?? null;
+        return {
+          id: p.id,
+          pos: this.projBuffers.get(p.id)?.sample(renderTime) ?? p.pos,
+          hero: p.hero,
+          from,
+          stuck: p.phase === "stuck",
+        };
+      }),
       status: s ? tr.online(s.players.size, this.net.roomId, Math.round(this.net.pingMs())) : null,
     };
   }

@@ -1,11 +1,22 @@
 import type { Crystal } from "../crystals.ts";
 import { HERO_IDS, type HeroId, heroTuning, standHeight } from "../heroes.ts";
-import type { InputFrame } from "../input.ts";
+import { type InputFrame, NO_INPUT } from "../input.ts";
 import type { Checkpoint, Level, Spikes } from "../level/types.ts";
 import type { Vec3 } from "../math.ts";
 import { createMover, type MoverState, stepMover } from "../movement/mover.ts";
 import type { PhysicsWorld } from "../physics/world.ts";
 import { type Tuning, tuning } from "../tuning.ts";
+import {
+  breakCratesNear,
+  type CombatEvent,
+  createProps,
+  createWeaponState,
+  type Fighter,
+  type Projectile,
+  type PropState,
+  stepCombat,
+  type WeaponState,
+} from "./combat.ts";
 
 /** One player's hero: movement plus everything the game rules track about it. */
 export interface HeroState {
@@ -25,6 +36,8 @@ export interface HeroState {
   downed: number;
   /** Interact button state on the previous tick, to detect new presses. */
   interactHeld: boolean;
+  /** Melee cooldown, aim and throw button state (SPEC-0003). */
+  weapon: WeaponState;
 }
 
 /** A crystal thrown out by a hit: flies, bounces, can be caught again, then vanishes. */
@@ -44,6 +57,11 @@ export interface GameState {
   spawn: Vec3;
   /** Shared respawn point of the whole team (last checkpoint anyone touched), at feet level. */
   checkpoint: Vec3;
+  /** Dummies and crates, by index in the level's `props`. */
+  props: PropState[];
+  /** Thrown weapons in flight (or stuck). */
+  projectiles: Projectile[];
+  nextProjectileId: number;
 }
 
 export type GameEvent =
@@ -54,7 +72,8 @@ export type GameEvent =
   | { type: "revive"; hero: string; by: string }
   | { type: "pulled"; hero: string }
   | { type: "checkpoint"; hero: string }
-  | { type: "pound"; hero: string };
+  | { type: "pound"; hero: string }
+  | CombatEvent;
 
 /** Capsule centre for a hero standing with its feet at `feet`. */
 export function centerAt(feet: Vec3, t: Tuning): Vec3 {
@@ -81,6 +100,9 @@ export function createGame(
     nextScatterId: 1,
     spawn: spawnFeet,
     checkpoint: { ...spawnFeet },
+    props: createProps(level),
+    projectiles: [],
+    nextProjectileId: 1,
   };
   playerIds.forEach((id, i) => {
     addHero(world, game, id, i, heroIds[i] ?? heroForSlot(i));
@@ -106,6 +128,7 @@ export function addHero(
     invuln: 0,
     downed: 0,
     interactHeld: false,
+    weapon: createWeaponState(),
   };
   game.heroes[id] = hero;
   return hero;
@@ -208,6 +231,17 @@ export function stepGame(
 
     h.invuln = Math.max(0, h.invuln - dt);
     const input = inputs[id];
+    // Emi's ramming spin: crates in her way break before they can stop her.
+    if (t.tricks.kind === "ramSpin" && h.mover.rolling) {
+      const speed = Math.hypot(h.mover.vel.x, h.mover.vel.z);
+      const ahead = speed * dt + 0.3;
+      const at = {
+        x: h.mover.pos.x + (h.mover.vel.x / Math.max(speed, 1e-6)) * ahead,
+        y: feet(h.mover.pos, t).y,
+        z: h.mover.pos.z + (h.mover.vel.z / Math.max(speed, 1e-6)) * ahead,
+      };
+      events.push(...breakCratesNear(world, game.props, at, t.capsule.radius, id));
+    }
     const before = h.mover;
     h.mover = stepMover(world, h.body, h.mover, input ?? NO_MOVE, dt, centerAt(game.checkpoint, t), t);
     if (before.pos.y < t.world.killY + 5 && h.mover.pos.y > before.pos.y + 5) {
@@ -218,6 +252,7 @@ export function stepGame(
     // Rubfir's slam: teammates standing near the landing are thrown up.
     if (h.mover.pounded) {
       events.push({ type: "pound", hero: id });
+      events.push(...breakCratesNear(world, game.props, f, t.tricks.poundRadius, id));
       for (const otherId of Object.keys(game.heroes).sort()) {
         const o = game.heroes[otherId];
         if (!o || otherId === id || o.downed > 0 || !o.mover.grounded) continue;
@@ -319,6 +354,26 @@ export function stepGame(
     });
   }
 
+  // Weapons: swings, throws and flying weapons (after movement, so they start from where heroes are now).
+  const fighters: Fighter[] = Object.keys(game.heroes)
+    .sort()
+    .flatMap((id) => {
+      const h = game.heroes[id];
+      if (!h) return [];
+      return [
+        {
+          id,
+          hero: h.hero,
+          pos: h.mover.pos,
+          facing: h.mover.facing,
+          weapon: h.weapon,
+          downed: h.downed > 0,
+          t: heroTuning(h.hero),
+        },
+      ];
+    });
+  events.push(...stepCombat(world, game, fighters, inputs, dt));
+
   // Thrown crystals: simple ballistic flight with bouncy landings.
   for (const c of game.scattered) {
     c.age += dt;
@@ -340,4 +395,4 @@ export function stepGame(
   return events;
 }
 
-const NO_MOVE: InputFrame = { moveX: 0, moveZ: 0, jump: false, spin: false, interact: false };
+const NO_MOVE: InputFrame = { ...NO_INPUT };

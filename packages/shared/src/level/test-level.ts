@@ -98,11 +98,27 @@ const crystals = [
   ...[4, 5.5, 7].map((z) => ({ x: 6, y: 0.8 + Math.tan((15 * Math.PI) / 180) * (z - 3.1), z })),
 ];
 
+/**
+ * Training yard (SPEC-0003), bottom right of the start: dummies to hit, crates to break
+ * (weapons, Emi's ramming spin, Rubfir's slam) and a far dummy for throws.
+ * Spear throws stick into the wall at the bottom (z = -10).
+ */
+const props: Level["props"] = [
+  { kind: "dummy", pos: { x: 13, y: 0, z: -5 } },
+  { kind: "dummy", pos: { x: 16, y: 0, z: -5 } },
+  { kind: "dummy", pos: { x: 19, y: 0, z: -5 } },
+  ...[13, 14.2, 15.4, 16.6, 17.8].map((x) => ({ kind: "crate" as const, pos: { x, y: 0, z: -9 } })),
+  { kind: "crate", pos: { x: 21, y: 0, z: -1 } },
+  { kind: "crate", pos: { x: 21, y: 0, z: 0.2 } },
+  { kind: "dummy", pos: { x: 21, y: 0, z: -14 } },
+];
+
 /** Authored in screen-aligned coordinates (+Z = up the screen), see orientLevel. */
 export const testLevel: Level = orientLevel({
   name: "phase1-playground",
   spawn: { x: 0, y: 1, z: 0 },
   solids,
   objects,
+  props,
   crystals,
 });

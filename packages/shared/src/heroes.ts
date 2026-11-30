@@ -4,6 +4,33 @@ import { type TrickKind, type Tuning, tuning } from "./tuning.ts";
 export const HERO_IDS = ["rubfir", "nevetes", "erl", "emi"] as const;
 export type HeroId = (typeof HERO_IDS)[number];
 
+/** How the thrown weapon behaves: comes back by itself, sticks into what it hits, or hooks. */
+export type ThrowKind = "return" | "stick" | "hook";
+
+/** Weapon numbers (SPEC-0003): left click = melee, right click = throw. */
+export interface WeaponDef {
+  melee: {
+    /** Reach from the hero's centre to the target's side, m */
+    range: number;
+    /** Width of the swing, degrees (centred on the aim) */
+    arc: number;
+    /** Seconds between swings (hold the button to keep swinging) */
+    cooldown: number;
+    /** Damage to crates (crate = 3) */
+    power: number;
+  };
+  thrown: {
+    kind: ThrowKind;
+    /** m/s */
+    speed: number;
+    /** How far it flies before turning back, m */
+    range: number;
+    /** Hit radius, m */
+    radius: number;
+    power: number;
+  };
+}
+
 export interface HeroDef {
   id: HeroId;
   name: string;
@@ -18,6 +45,7 @@ export interface HeroDef {
   lookRadius?: number;
   /** Movement trick: second jump press in the air (pound, doubleJump, airDash) or ramSpin. */
   trick: TrickKind;
+  weapon: WeaponDef;
   /**
    * How this hero's body changes the shared movement numbers: multipliers on `tuning`,
    * so the ?debug panel still tunes everyone together.
@@ -55,6 +83,11 @@ export const heroes: Record<HeroId, HeroDef> = {
     name: "Рубфір",
     color: "#7d2335",
     trick: "pound",
+    // Huge battle gauntlets: one heavy punch breaks a crate; the gauntlet flies like a rocket and comes back.
+    weapon: {
+      melee: { range: 1.7, arc: 100, cooldown: 0.45, power: 3 },
+      thrown: { kind: "return", speed: 20, range: 12, radius: 0.45, power: 3 },
+    },
     capsule: { halfHeight: 0.75, radius: 0.45 },
     scale: {
       ...NORMAL,
@@ -74,6 +107,11 @@ export const heroes: Record<HeroId, HeroDef> = {
     name: "Неветес",
     color: "#e58fb8",
     trick: "doubleJump",
+    // Shield: quick wide bash; thrown, it flies out and comes back.
+    weapon: {
+      melee: { range: 1.4, arc: 140, cooldown: 0.3, power: 1 },
+      thrown: { kind: "return", speed: 15, range: 9, radius: 0.55, power: 1 },
+    },
     capsule: { halfHeight: 0.22, radius: 0.36 },
     scale: {
       ...NORMAL,
@@ -92,6 +130,11 @@ export const heroes: Record<HeroId, HeroDef> = {
     name: "Ерл",
     color: "#9cc9e3",
     trick: "airDash",
+    // Spear: long narrow thrust; thrown, it sticks into walls (recall with another right click).
+    weapon: {
+      melee: { range: 2.6, arc: 40, cooldown: 0.28, power: 2 },
+      thrown: { kind: "stick", speed: 24, range: 14, radius: 0.25, power: 2 },
+    },
     capsule: { halfHeight: 0.54, radius: 0.36 },
     lookRadius: 0.28,
     scale: { ...NORMAL, accel: 1.1, maxSpeed: 1.05, gravity: 0.65, airControl: 1.6 },
@@ -102,6 +145,11 @@ export const heroes: Record<HeroId, HeroDef> = {
     name: "Емі",
     color: "#8a5cc7",
     trick: "ramSpin",
+    // Spiked whip: wide sweep at middle range; thrown, it hooks what it touches (pulling comes in step 4).
+    weapon: {
+      melee: { range: 3, arc: 160, cooldown: 0.5, power: 1 },
+      thrown: { kind: "hook", speed: 26, range: 9, radius: 0.35, power: 1 },
+    },
     capsule: { halfHeight: 0.3, radius: 0.5 },
     scale: {
       ...NORMAL,

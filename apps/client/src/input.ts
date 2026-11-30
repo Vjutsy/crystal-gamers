@@ -17,6 +17,34 @@ const GAME_KEYS = new Set([
   "KeyE",
 ]);
 
+const mouse = { attack: false, throw: false };
+/** Latest aim (world ground-plane direction from the hero to the cursor), set every frame. */
+const aim = { x: 0, z: 0 };
+
+export function setAim(x: number, z: number) {
+  const l = Math.hypot(x, z);
+  aim.x = l > 1e-6 ? x / l : 0;
+  aim.z = l > 1e-6 ? z / l : 0;
+}
+
+/** Left button = melee, right button = throw (the context menu is suppressed on the canvas). */
+export function bindMouse(canvas: HTMLCanvasElement) {
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.button === 0) mouse.attack = true;
+    if (e.button === 2) mouse.throw = true;
+    canvas.focus();
+  });
+  window.addEventListener("pointerup", (e) => {
+    if (e.button === 0) mouse.attack = false;
+    if (e.button === 2) mouse.throw = false;
+  });
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  window.addEventListener("blur", () => {
+    mouse.attack = false;
+    mouse.throw = false;
+  });
+}
+
 export function bindKeyboard(target: Window) {
   target.addEventListener("keydown", (e) => {
     // Typing a nickname or room code is not playing.
@@ -47,5 +75,9 @@ export function readInput(): InputFrame {
     jump: held.has("Space"),
     spin: held.has("ShiftLeft") || held.has("ShiftRight"),
     interact: held.has("KeyE"),
+    aimX: aim.x,
+    aimZ: aim.z,
+    attack: mouse.attack,
+    throw: mouse.throw,
   };
 }
