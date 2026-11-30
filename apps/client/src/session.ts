@@ -23,7 +23,7 @@ import {
 } from "@cg/shared";
 import type { HeroLook } from "./hero-view.ts";
 import { tr } from "./i18n.ts";
-import type { Net, Snapshot } from "./net.ts";
+import type { EnemySnap, Net, Snapshot } from "./net.ts";
 
 /** What the renderer needs for one frame, the same for solo and online play. */
 export interface Frame {
@@ -40,6 +40,8 @@ export interface Frame {
   props: { broken: boolean; flash: number; on: boolean }[];
   /** Totem bolts (reflected ones fly back at totems). */
   bolts: { id: number; pos: Vec3; reflected: boolean }[];
+  /** Runners: feet position, facing; dead ones fade out. */
+  enemies: EnemySnap[];
   /** Thrown weapons; `from` = the thrower's position (for the whip's rope). */
   projectiles: { id: number; pos: Vec3; hero: HeroId; from: Vec3 | null; stuck: boolean }[];
   /** New HUD status line, or null to keep the old one. */
@@ -99,6 +101,7 @@ export class SoloSession implements Session {
       },
       props: g.props.map((p) => ({ broken: p.broken, flash: p.flash, on: p.on })),
       bolts: g.bolts.map((b) => ({ id: b.id, pos: b.pos, reflected: b.reflected })),
+      enemies: g.enemies.map((r) => ({ id: r.id, pos: r.pos, yaw: r.yaw, alive: r.alive, deadT: r.deadT })),
       projectiles: g.projectiles.map((p) => ({
         id: p.id,
         pos: p.pos,
@@ -140,6 +143,7 @@ export class NetSession implements Session {
   private aim = { x: 0, z: 1 };
   private projBuffers = new Map<number, SampleBuffer>();
   private boltBuffers = new Map<number, SampleBuffer>();
+  private enemyBuffers = new Map<number, SampleBuffer>();
 
   constructor(
     private world: PhysicsWorld,
@@ -234,6 +238,16 @@ export class NetSession implements Session {
     }
     const live = new Set(s.bolts.map((b) => b.id));
     for (const id of this.boltBuffers.keys()) if (!live.has(id)) this.boltBuffers.delete(id);
+    for (const e of s.enemies) {
+      let buf = this.enemyBuffers.get(e.id);
+      if (!buf) {
+        buf = new SampleBuffer();
+        this.enemyBuffers.set(e.id, buf);
+      }
+      buf.push({ t: now, pos: e.pos });
+    }
+    const enemyIds = new Set(s.enemies.map((e) => e.id));
+    for (const id of this.enemyBuffers.keys()) if (!enemyIds.has(id)) this.enemyBuffers.delete(id);
 
     const me = s.players.get(this.net.sessionId);
     if (!me) return;
@@ -328,6 +342,10 @@ export class NetSession implements Session {
       checkpoint: s?.checkpoint ?? { x: 0, y: 0, z: 0 },
       others,
       props: s?.props ?? [],
+      enemies: (s?.enemies ?? []).map((e) => ({
+        ...e,
+        pos: e.alive ? (this.enemyBuffers.get(e.id)?.sample(renderTime) ?? e.pos) : e.pos,
+      })),
       bolts: (s?.bolts ?? []).map((b) => ({
         id: b.id,
         pos: this.boltBuffers.get(b.id)?.sample(renderTime) ?? b.pos,

@@ -81,6 +81,21 @@ export const BoltState = schema(
 );
 export type BoltState = SchemaType<typeof BoltState>;
 
+/** A runner (SPEC-0004). Dead ones stay listed (they come back), hidden by the client. */
+export const EnemyState = schema(
+  {
+    x: t.float32(),
+    y: t.float32(),
+    z: t.float32(),
+    yaw: t.float32(),
+    alive: t.boolean(),
+    /** Seconds since it went down (the client plays a short death puff). */
+    deadT: t.float32(),
+  },
+  "EnemyState",
+);
+export type EnemyState = SchemaType<typeof EnemyState>;
+
 export const GameState = schema(
   {
     /** Server tick counter. */
@@ -92,6 +107,7 @@ export const GameState = schema(
     props: t.array(PropStateSchema),
     projectiles: t.map(ProjectileState),
     bolts: t.map(BoltState),
+    enemies: t.map(EnemyState),
     cpX: t.number(),
     cpY: t.number(),
     cpZ: t.number(),

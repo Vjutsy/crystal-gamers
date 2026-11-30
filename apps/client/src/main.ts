@@ -15,6 +15,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
 import { type HeroId, heroes, initPhysics, isHeroId, PhysicsWorld, SIM_DT, testLevel } from "@cg/shared";
 import { maybeShowDebugPanel } from "./debug-panel.ts";
+import { RunnerView, runnerMats } from "./enemy-view.ts";
 import { HERO_PARTS_GROUP, HeroView, heroFeet } from "./hero-view.ts";
 import { tr } from "./i18n.ts";
 import { bindKeyboard, bindMouse, readInput, setAim } from "./input.ts";
@@ -91,6 +92,9 @@ const boltMat = makeMaterial(scene, "bolt", "#ffb347");
 boltMat.emissiveColor.set(0.9, 0.5, 0.1);
 const reflectedMat = makeMaterial(scene, "boltBack", "#7fe0ff");
 reflectedMat.emissiveColor.set(0.3, 0.8, 1);
+/** Runners (SPEC-0004), by id. */
+const enemyViews = new Map<number, RunnerView>();
+const enemyMats = runnerMats(scene);
 /** Thrown weapons in flight, by id. */
 const thrownViews = new Map<number, ThrownWeapon>();
 const thrownMat = makeMaterial(scene, "thrown", "#b8b3a8");
@@ -297,6 +301,22 @@ async function start() {
       if (!liveBolts.has(id)) {
         m.dispose();
         boltMeshes.delete(id);
+      }
+    }
+    const liveEnemies = new Set<number>();
+    for (const e of f.enemies) {
+      liveEnemies.add(e.id);
+      let v = enemyViews.get(e.id);
+      if (!v) {
+        v = new RunnerView(scene, shadows, enemyMats);
+        enemyViews.set(e.id, v);
+      }
+      v.update(e, dt);
+    }
+    for (const [id, v] of enemyViews) {
+      if (!liveEnemies.has(id)) {
+        v.dispose();
+        enemyViews.delete(id);
       }
     }
     const thrown = new Set<number>();
