@@ -3,7 +3,7 @@ import type { InputFrame } from "../input.ts";
 import type { Level, Prop } from "../level/types.ts";
 import type { Vec3 } from "../math.ts";
 import { type PhysicsWorld, PROP_SIZE } from "../physics/world.ts";
-import type { Tuning } from "../tuning.ts";
+import { type Tuning, tuning } from "../tuning.ts";
 
 /** Crate toughness: Rubfir's punch (3) breaks it at once, a shield bash (1) needs three. */
 export const CRATE_HP = 3;
@@ -18,10 +18,28 @@ export interface PropState {
   kind: Prop["kind"];
   /** Centre of the base. */
   pos: Vec3;
+  yaw: number;
+  id?: string;
+  opens?: string;
   hp: number;
+  /** Broken crate or cracked wall, opened gate, destroyed totem: gone (no collider). */
   broken: boolean;
+  /** Plate pressed / lever pulled. */
+  on: boolean;
   /** Seconds left of the hit flash. */
   flash: number;
+  /** Totem: seconds since the last shot. */
+  timer: number;
+}
+
+/** A totem's shot. */
+export interface Bolt {
+  id: number;
+  pos: Vec3;
+  vel: Vec3;
+  age: number;
+  /** Turned back by Nevetes' shield: now it hurts totems, not heroes. */
+  reflected: boolean;
 }
 
 export interface Projectile {
@@ -39,6 +57,8 @@ export interface Projectile {
   age: number;
   /** Props already hit on this leg (no multi-hits while passing through). */
   hit: number[];
+  /** Direction it was thrown, degrees around Y (0 = +Z). */
+  yaw: number;
 }
 
 /** Per-hero combat state. */
@@ -55,6 +75,10 @@ export interface WeaponState {
 export type CombatEvent =
   | { type: "propHit"; prop: number; by: string }
   | { type: "propBreak"; prop: number; by: string }
+  | { type: "open"; prop: number; by: string }
+  | { type: "whipPull"; hero: string; by: string }
+  | { type: "boltHit"; hero: string; dir: { x: number; z: number } }
+  | { type: "reflect"; hero: string }
   | { type: "swing"; hero: string }
   | { type: "throw"; hero: string };
 
@@ -62,9 +86,14 @@ export function createProps(level: Level): PropState[] {
   return (level.props ?? []).map((p) => ({
     kind: p.kind,
     pos: { ...p.pos },
+    yaw: p.yaw ?? 0,
+    ...(p.id ? { id: p.id } : {}),
+    ...(p.opens ? { opens: p.opens } : {}),
     hp: p.kind === "crate" ? CRATE_HP : Number.POSITIVE_INFINITY,
     broken: false,
+    on: false,
     flash: 0,
+    timer: 0,
   }));
 }
 
@@ -78,7 +107,43 @@ function propRadius(p: PropState): number {
   return Math.max(s.x, s.z) / 2;
 }
 
-/** Damages a prop; returns the events it caused. Dummies only flinch. */
+function breakProp(world: PhysicsWorld, props: PropState[], index: number, by: string): CombatEvent[] {
+  const p = props[index];
+  if (!p || p.broken) return [];
+  p.broken = true;
+  world.removeProp(index);
+  return [{ type: "propBreak", prop: index, by }];
+}
+
+/** Opens the gate named `name` (a plate or lever was used). */
+function openGate(
+  world: PhysicsWorld,
+  props: PropState[],
+  name: string | undefined,
+  by: string,
+): CombatEvent[] {
+  if (!name) return [];
+  const i = props.findIndex((p) => p.id === name);
+  const g = props[i];
+  if (!g || g.broken) return [];
+  g.broken = true;
+  world.removeProp(i);
+  return [{ type: "open", prop: i, by }];
+}
+
+/** Pulls a lever (Emi's whip) or presses a plate (Rubfir's slam). Once is enough. */
+function activate(world: PhysicsWorld, props: PropState[], index: number, by: string): CombatEvent[] {
+  const p = props[index];
+  if (!p || p.on) return [];
+  p.on = true;
+  p.flash = FLASH;
+  return [{ type: "propHit", prop: index, by }, ...openGate(world, props, p.opens, by)];
+}
+
+/**
+ * A weapon blow lands on a prop. Dummies flinch, crates lose hp, cracked walls only give way
+ * to heavy blows (Rubfir); gates, plates, levers and totems ignore blows.
+ */
 export function damageProp(
   world: PhysicsWorld,
   props: PropState[],
@@ -88,16 +153,32 @@ export function damageProp(
 ) {
   const p = props[index];
   if (!p || p.broken) return [];
+  if (p.kind !== "dummy" && p.kind !== "crate" && p.kind !== "cracked") return [];
   p.flash = FLASH;
   const events: CombatEvent[] = [{ type: "propHit", prop: index, by }];
   if (p.kind === "crate") {
     p.hp -= power;
-    if (p.hp <= 0) {
-      p.broken = true;
-      world.removeProp(index);
-      events.push({ type: "propBreak", prop: index, by });
-    }
+    if (p.hp <= 0) events.push(...breakProp(world, props, index, by));
+  } else if (p.kind === "cracked" && power >= tuning.keys.crackedPower) {
+    events.push(...breakProp(world, props, index, by));
   }
+  return events;
+}
+
+/** Rubfir's slam landing: presses heavy plates under it. */
+export function pressPlates(world: PhysicsWorld, props: PropState[], feet: Vec3, reach: number, by: string) {
+  const events: CombatEvent[] = [];
+  props.forEach((p, i) => {
+    if (p.kind !== "plate" || p.on) return;
+    const half = PROP_SIZE.plate.x / 2 + reach;
+    if (
+      Math.abs(feet.x - p.pos.x) <= half &&
+      Math.abs(feet.z - p.pos.z) <= half &&
+      Math.abs(feet.y - p.pos.y) < 0.6
+    ) {
+      events.push(...activate(world, props, i, by));
+    }
+  });
   return events;
 }
 
@@ -144,6 +225,29 @@ export interface CombatWorld {
   props: PropState[];
   projectiles: Projectile[];
   nextProjectileId: number;
+  bolts: Bolt[];
+}
+
+/** Box of Erl's stuck spear as a platform: it sticks out of the wall behind its tip. */
+export function spearBox(tip: Vec3, yawDeg: number) {
+  const k = tuning.keys;
+  const a = (yawDeg * Math.PI) / 180;
+  const dir = { x: Math.sin(a), z: Math.cos(a) };
+  return {
+    center: {
+      x: tip.x - dir.x * (k.spearLength / 2),
+      y: tip.y - k.spearThick / 2,
+      z: tip.z - dir.z * (k.spearLength / 2),
+    },
+    size: { x: k.spearWidth, y: k.spearThick, z: k.spearLength },
+    yaw: yawDeg,
+  };
+}
+
+/** Physics box keys are the projectile ids (client prediction mirrors them). */
+function spearPlatform(world: PhysicsWorld, pr: Projectile) {
+  const b = spearBox(pr.pos, pr.yaw);
+  world.addBox(pr.id, b.center, b.size, b.yaw);
 }
 
 /**
@@ -211,11 +315,13 @@ export function stepCombat(
           travelled: 0,
           age: 0,
           hit: [],
+          yaw: (Math.atan2(w.aim.x, w.aim.z) * 180) / Math.PI,
         });
         events.push({ type: "throw", hero: f.id });
       } else if (mine.phase === "stuck") {
         mine.phase = "back";
         mine.hit = [];
+        world.removeBox(mine.id);
       }
     }
   }
@@ -224,11 +330,15 @@ export function stepCombat(
   const byId = new Map(fighters.map((f) => [f.id, f]));
   cw.projectiles = cw.projectiles.filter((pr) => {
     const owner = byId.get(pr.owner);
-    if (!owner) return false; // thrower left the room
+    if (!owner) {
+      world.removeBox(pr.id); // thrower left the room
+      return false;
+    }
     const def = heroes[pr.hero].weapon.thrown;
     if (owner.downed && pr.phase !== "back") {
       pr.phase = "back";
       pr.hit = [];
+      world.removeBox(pr.id);
     }
 
     if (pr.phase === "stuck") {
@@ -236,6 +346,7 @@ export function stepCombat(
       if (pr.age > STUCK_LIFE) {
         pr.phase = "back";
         pr.hit = [];
+        world.removeBox(pr.id);
       }
       return true;
     }
@@ -261,7 +372,23 @@ export function stepCombat(
       return true;
     }
 
-    // Out: hit props first, then walls.
+    // Out: Emi's hook grabs a teammate and pulls them to her.
+    if (pr.kind === "hook") {
+      const friend = fighters.find(
+        (f) =>
+          f.id !== pr.owner &&
+          !f.downed &&
+          Math.hypot(f.pos.x - pr.pos.x, f.pos.z - pr.pos.z) < def.radius + f.t.capsule.radius + 0.2 &&
+          Math.abs(f.pos.y - pr.pos.y) < f.t.capsule.halfHeight + f.t.capsule.radius,
+      );
+      if (friend) {
+        events.push({ type: "whipPull", hero: friend.id, by: pr.owner });
+        pr.phase = "back";
+        pr.hit = [];
+        return true;
+      }
+    }
+    // Then props, then walls.
     const speed = Math.hypot(pr.vel.x, pr.vel.y, pr.vel.z);
     const step = speed * dt;
     const before = events.length;
@@ -287,6 +414,7 @@ export function stepCombat(
       if (pr.kind === "stick") {
         pr.phase = "stuck";
         pr.age = 0;
+        spearPlatform(world, pr);
         pr.vel = { x: 0, y: 0, z: 0 };
       } else {
         pr.phase = "back";
@@ -303,6 +431,7 @@ export function stepCombat(
     return true;
   });
 
+  stepBolts(world, cw, fighters, dt, events);
   return events;
 }
 
@@ -316,7 +445,103 @@ function hitProps(
 ) {
   cw.props.forEach((p, i) => {
     if (p.broken || pr.hit.includes(i) || !touches(p, pr.pos, radius)) return;
-    pr.hit.push(i);
+    // Emi's hook pulls levers; other weapons just clang off them.
+    if (p.kind === "lever") {
+      if (pr.kind !== "hook") return;
+      pr.hit.push(i);
+      events.push(...activate(world, cw.props, i, pr.owner));
+      return;
+    }
+    const before = events.length;
     events.push(...damageProp(world, cw.props, i, power, pr.owner));
+    if (events.length > before) pr.hit.push(i);
+  });
+}
+
+/**
+ * Totems shoot bolts along their facing. Bolts hurt heroes; Nevetes turns bolts coming at his
+ * front back (his thrown shield swats them too), and a turned bolt destroys the totem it reaches.
+ */
+function stepBolts(
+  world: PhysicsWorld,
+  cw: CombatWorld,
+  fighters: Fighter[],
+  dt: number,
+  events: CombatEvent[],
+) {
+  const k = tuning.keys;
+  cw.props.forEach((p) => {
+    if (p.kind !== "totem" || p.broken) return;
+    p.timer += dt;
+    if (p.timer < k.totemPeriod) return;
+    p.timer -= k.totemPeriod;
+    const a = (p.yaw * Math.PI) / 180;
+    const dir = { x: Math.sin(a), z: Math.cos(a) };
+    const out = PROP_SIZE.totem.x / 2 + k.boltRadius + 0.1;
+    cw.bolts.push({
+      id: cw.nextProjectileId++,
+      pos: { x: p.pos.x + dir.x * out, y: p.pos.y + 1, z: p.pos.z + dir.z * out },
+      vel: { x: dir.x * k.boltSpeed, y: 0, z: dir.z * k.boltSpeed },
+      age: 0,
+      reflected: false,
+    });
+  });
+
+  cw.bolts = cw.bolts.filter((b) => {
+    b.age += dt;
+    if (b.age > k.boltLife) return false;
+    const speed = Math.hypot(b.vel.x, b.vel.z);
+
+    if (!b.reflected) {
+      // Nevetes' shield: a bolt coming at his front within reach flies back where he aims.
+      const shield = fighters.find((f) => {
+        if (f.hero !== "nevetes" || f.downed) return false;
+        const rx = b.pos.x - f.pos.x;
+        const rz = b.pos.z - f.pos.z;
+        const d = Math.hypot(rx, rz);
+        return (
+          d < k.shieldReach &&
+          rx * f.weapon.aim.x + rz * f.weapon.aim.z > 0 &&
+          rx * b.vel.x + rz * b.vel.z < 0 &&
+          Math.abs(b.pos.y - f.pos.y) < 1.5
+        );
+      });
+      if (shield) {
+        b.reflected = true;
+        b.vel = { x: shield.weapon.aim.x * k.reflectSpeed, y: 0, z: shield.weapon.aim.z * k.reflectSpeed };
+        events.push({ type: "reflect", hero: shield.id });
+        return true;
+      }
+      // A thrown shield swats bolts out of the air.
+      const swat = cw.projectiles.some(
+        (pr) =>
+          pr.hero === "nevetes" &&
+          Math.hypot(pr.pos.x - b.pos.x, pr.pos.y - b.pos.y, pr.pos.z - b.pos.z) < 0.9,
+      );
+      if (swat) return false;
+      // Heroes in the way get hurt.
+      const victim = fighters.find(
+        (f) =>
+          !f.downed &&
+          Math.hypot(f.pos.x - b.pos.x, f.pos.z - b.pos.z) < f.t.capsule.radius + k.boltRadius &&
+          Math.abs(f.pos.y - b.pos.y) < f.t.capsule.halfHeight + f.t.capsule.radius,
+      );
+      if (victim) {
+        events.push({ type: "boltHit", hero: victim.id, dir: { x: b.vel.x / speed, z: b.vel.z / speed } });
+        return false;
+      }
+    } else {
+      const totem = cw.props.findIndex(
+        (p) => p.kind === "totem" && !p.broken && touches(p, b.pos, k.boltRadius + speed * dt * 2),
+      );
+      if (totem >= 0) {
+        events.push(...breakProp(world, cw.props, totem, "bolt"));
+        return false;
+      }
+    }
+
+    if (world.raycast(b.pos, b.vel, speed * dt + k.boltRadius)) return false;
+    b.pos = { x: b.pos.x + b.vel.x * dt, y: b.pos.y, z: b.pos.z + b.vel.z * dt };
+    return true;
   });
 }

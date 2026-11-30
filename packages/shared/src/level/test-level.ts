@@ -1,5 +1,5 @@
 import { orientLevel } from "./orient.ts";
-import type { Level, LevelObject, Solid } from "./types.ts";
+import type { Level, LevelObject, Prop, Solid } from "./types.ts";
 
 /**
  * Greybox playground for Phase 1 (SPEC-0001).
@@ -89,6 +89,57 @@ const objects: LevelObject[] = [
   { kind: "checkpoint", pos: { x: 4.5, y: 1.55, z: 10.5 } },
 ];
 
+// --- Level keys (SPEC-0003 step 4), along the top of the playground (screen-up = +Z).
+const WALL_H = 5; // taller than anyone can jump, double jump included
+/** A pen open towards the camera (-Z), 3 m wide inside; the key closes the front. */
+function pen(cx: number, z0 = 16.5, depth = 6): Solid[] {
+  const zc = z0 + depth / 2;
+  return [
+    { pos: { x: cx - 1.75, y: WALL_H / 2, z: zc }, size: { x: 0.5, y: WALL_H, z: depth }, style: "block" },
+    { pos: { x: cx + 1.75, y: WALL_H / 2, z: zc }, size: { x: 0.5, y: WALL_H, z: depth }, style: "block" },
+    {
+      pos: { x: cx, y: WALL_H / 2, z: z0 + depth + 0.25 },
+      size: { x: 4, y: WALL_H, z: 0.5 },
+      style: "block",
+    },
+  ];
+}
+const keySolids: Solid[] = [
+  ...pen(-18), // cracked wall
+  ...pen(-10), // plate + gate
+  // Totem corridor: 1.6 m wide, so the totem blocks it.
+  { pos: { x: -3.3, y: WALL_H / 2, z: 18 }, size: { x: 0.5, y: WALL_H, z: 12 }, style: "block" },
+  { pos: { x: -1.2, y: WALL_H / 2, z: 18 }, size: { x: 0.5, y: WALL_H, z: 12 }, style: "block" },
+  { pos: { x: -2.25, y: WALL_H / 2, z: 24.25 }, size: { x: 2.6, y: WALL_H, z: 0.5 }, style: "block" },
+  // Ledge 2.2 m high: Erl and Nevetes jump up; Rubfir and Emi need Erl's spear as a step.
+  { pos: { x: 15, y: 1.1, z: 20 }, size: { x: 4, y: 2.2, z: 4 }, style: "block" },
+  ...pen(21), // lever + gate
+];
+solids.push(...keySolids);
+
+const keyProps: Prop[] = [
+  { kind: "cracked", pos: { x: -18, y: 0, z: 16.5 } },
+  { kind: "gate", id: "plate-gate", pos: { x: -10, y: 0, z: 16.5 } },
+  { kind: "plate", opens: "plate-gate", pos: { x: -10, y: 0, z: 13 } },
+  { kind: "totem", pos: { x: -2.25, y: 0, z: 20 }, yaw: 180 },
+  { kind: "gate", id: "lever-gate", pos: { x: 21, y: 0, z: 16.5 } },
+  { kind: "lever", opens: "lever-gate", pos: { x: 23, y: 0, z: 11 } },
+];
+
+/** Rewards behind each key. */
+const keyCrystals = [
+  { x: -18.7, y: 0.8, z: 20 },
+  { x: -17.3, y: 0.8, z: 20 },
+  { x: -10.7, y: 0.8, z: 20 },
+  { x: -9.3, y: 0.8, z: 20 },
+  { x: -2.25, y: 0.8, z: 22 },
+  { x: -2.25, y: 0.8, z: 23.3 },
+  { x: 14.3, y: 3, z: 20 },
+  { x: 15.7, y: 3, z: 20 },
+  { x: 20.3, y: 0.8, z: 20 },
+  { x: 21.7, y: 0.8, z: 20 },
+];
+
 /** A ring of crystals below the start, plus a line up the 15° ramp. */
 const crystals = [
   ...Array.from({ length: 8 }, (_, i) => {
@@ -96,6 +147,7 @@ const crystals = [
     return { x: Math.cos(a) * 3.5, y: 0.8, z: Math.sin(a) * 3.5 - 5 };
   }),
   ...[4, 5.5, 7].map((z) => ({ x: 6, y: 0.8 + Math.tan((15 * Math.PI) / 180) * (z - 3.1), z })),
+  ...keyCrystals,
 ];
 
 /**
@@ -111,6 +163,7 @@ const props: Level["props"] = [
   { kind: "crate", pos: { x: 21, y: 0, z: -1 } },
   { kind: "crate", pos: { x: 21, y: 0, z: 0.2 } },
   { kind: "dummy", pos: { x: 21, y: 0, z: -14 } },
+  ...keyProps,
 ];
 
 /** Authored in screen-aligned coordinates (+Z = up the screen), see orientLevel. */

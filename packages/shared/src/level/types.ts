@@ -61,15 +61,26 @@ export interface Checkpoint {
 export type LevelObject = Spring | Booster | Spikes | Checkpoint;
 
 /**
- * Solid things weapons can hit (SPEC-0003): a training dummy that only flinches, or a crate
- * that breaks (weapon hits, Emi's ramming spin, Rubfir's slam).
+ * Things in the level that weapons and heroes interact with (SPEC-0003):
+ * - dummy: only flinches when hit; crate: breaks (3 hp; weapons, Emi's spin, Rubfir's slam);
+ * - cracked: a wall only Rubfir's heavy blows break;
+ * - gate: a wall opened by a plate or lever (`opens` on those points to the gate's `id`);
+ * - plate: a heavy floor button only Rubfir's slam presses (not solid);
+ * - lever: pulled by Emi's thrown whip, from a distance;
+ * - totem: shoots bolts along its facing; only a bolt reflected by Nevetes' shield destroys it.
  */
+export type PropKind = "dummy" | "crate" | "cracked" | "gate" | "plate" | "lever" | "totem";
+
 export interface Prop {
-  kind: "dummy" | "crate";
+  kind: PropKind;
   /** Centre of the base, on the ground. */
   pos: Vec3;
-  /** Rotation around Y, degrees. */
+  /** Rotation around Y, degrees (a totem shoots along its local +Z). */
   yaw?: number;
+  /** Name, so a plate or lever can open it. */
+  id?: string;
+  /** Plate / lever: the `id` of the gate it opens. */
+  opens?: string;
 }
 
 export interface Level {

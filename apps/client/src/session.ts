@@ -15,6 +15,7 @@ import {
   replayMover,
   SampleBuffer,
   SIM_DT,
+  spearBox,
   stepGame,
   stepMover,
   tuning,
@@ -36,7 +37,9 @@ export interface Frame {
   checkpoint: Vec3;
   others: { id: string; name: string; hero: HeroId; connected: boolean; look: HeroLook }[];
   /** Dummies and crates (level order): broken ones are hidden, hit ones flash. */
-  props: { broken: boolean; flash: number }[];
+  props: { broken: boolean; flash: number; on: boolean }[];
+  /** Totem bolts (reflected ones fly back at totems). */
+  bolts: { id: number; pos: Vec3; reflected: boolean }[];
   /** Thrown weapons; `from` = the thrower's position (for the whip's rope). */
   projectiles: { id: number; pos: Vec3; hero: HeroId; from: Vec3 | null; stuck: boolean }[];
   /** New HUD status line, or null to keep the old one. */
@@ -94,7 +97,8 @@ export class SoloSession implements Session {
         attackT: h.weapon.attackT,
         weaponOut: mine,
       },
-      props: g.props.map((p) => ({ broken: p.broken, flash: p.flash })),
+      props: g.props.map((p) => ({ broken: p.broken, flash: p.flash, on: p.on })),
+      bolts: g.bolts.map((b) => ({ id: b.id, pos: b.pos, reflected: b.reflected })),
       projectiles: g.projectiles.map((p) => ({
         id: p.id,
         pos: p.pos,
@@ -135,6 +139,7 @@ export class NetSession implements Session {
   private swingT = 99;
   private aim = { x: 0, z: 1 };
   private projBuffers = new Map<number, SampleBuffer>();
+  private boltBuffers = new Map<number, SampleBuffer>();
 
   constructor(
     private world: PhysicsWorld,
@@ -204,10 +209,31 @@ export class NetSession implements Session {
     }
     const flying = new Set(s.projectiles.map((p) => p.id));
     for (const id of this.projBuffers.keys()) if (!flying.has(id)) this.projBuffers.delete(id);
-    // Crates broken on the server stop blocking our predicted movement too.
+    // Crates broken / gates opened on the server stop blocking our predicted movement too.
     s.props.forEach((p, i) => {
       if (p.broken && this.world.hasProp(i)) this.world.removeProp(i);
     });
+    // Erl's stuck spears are platforms in our prediction world too.
+    const spears = new Set<number>();
+    for (const p of s.projectiles) {
+      if (p.hero !== "erl" || p.phase !== "stuck") continue;
+      spears.add(p.id);
+      if (!this.world.hasBox(p.id)) {
+        const b = spearBox(p.pos, p.yaw);
+        this.world.addBox(p.id, b.center, b.size, b.yaw);
+      }
+    }
+    for (const key of this.world.boxKeys()) if (!spears.has(key)) this.world.removeBox(key);
+    for (const b of s.bolts) {
+      let buf = this.boltBuffers.get(b.id);
+      if (!buf) {
+        buf = new SampleBuffer();
+        this.boltBuffers.set(b.id, buf);
+      }
+      buf.push({ t: now, pos: b.pos });
+    }
+    const live = new Set(s.bolts.map((b) => b.id));
+    for (const id of this.boltBuffers.keys()) if (!live.has(id)) this.boltBuffers.delete(id);
 
     const me = s.players.get(this.net.sessionId);
     if (!me) return;
@@ -302,6 +328,11 @@ export class NetSession implements Session {
       checkpoint: s?.checkpoint ?? { x: 0, y: 0, z: 0 },
       others,
       props: s?.props ?? [],
+      bolts: (s?.bolts ?? []).map((b) => ({
+        id: b.id,
+        pos: this.boltBuffers.get(b.id)?.sample(renderTime) ?? b.pos,
+        reflected: b.reflected,
+      })),
       projectiles: (s?.projectiles ?? []).map((p) => {
         const owner =
           p.owner === this.net.sessionId ? { x: pos.x + o.x, y: pos.y + o.y, z: pos.z + o.z } : null;

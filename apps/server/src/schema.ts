@@ -53,17 +53,33 @@ export type ScatteredState = SchemaType<typeof ScatteredState>;
 
 /** A dummy or crate (same order as the level's `props`). */
 export const PropStateSchema = schema(
-  { hp: t.float32(), broken: t.boolean(), flash: t.float32() },
+  { hp: t.float32(), broken: t.boolean(), flash: t.float32(), on: t.boolean() },
   "PropState",
 );
 export type PropStateSchema = SchemaType<typeof PropStateSchema>;
 
 /** A thrown weapon in flight or stuck in a wall. */
 export const ProjectileState = schema(
-  { x: t.float32(), y: t.float32(), z: t.float32(), hero: t.string(), phase: t.string(), owner: t.string() },
+  {
+    x: t.float32(),
+    y: t.float32(),
+    z: t.float32(),
+    hero: t.string(),
+    phase: t.string(),
+    owner: t.string(),
+    /** Throw direction, degrees (a stuck spear's platform is built from it). */
+    yaw: t.float32(),
+  },
   "ProjectileState",
 );
 export type ProjectileState = SchemaType<typeof ProjectileState>;
+
+/** A totem's bolt. */
+export const BoltState = schema(
+  { x: t.float32(), y: t.float32(), z: t.float32(), reflected: t.boolean() },
+  "BoltState",
+);
+export type BoltState = SchemaType<typeof BoltState>;
 
 export const GameState = schema(
   {
@@ -75,6 +91,7 @@ export const GameState = schema(
     scattered: t.map(ScatteredState),
     props: t.array(PropStateSchema),
     projectiles: t.map(ProjectileState),
+    bolts: t.map(BoltState),
     cpX: t.number(),
     cpY: t.number(),
     cpZ: t.number(),

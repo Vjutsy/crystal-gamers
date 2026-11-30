@@ -22,7 +22,14 @@ import {
   testLevel,
 } from "@cg/shared";
 import { type Client, Room, ServerError } from "@colyseus/core";
-import { GameState, PlayerState, ProjectileState, PropStateSchema, ScatteredState } from "./schema.ts";
+import {
+  BoltState,
+  GameState,
+  PlayerState,
+  ProjectileState,
+  PropStateSchema,
+  ScatteredState,
+} from "./schema.ts";
 import { tickStats } from "./tick-stats.ts";
 
 /** Seconds a dropped player keeps their hero and seat. */
@@ -221,6 +228,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       v.hp = Number.isFinite(p.hp) ? p.hp : -1;
       v.broken = p.broken;
       v.flash = p.flash;
+      v.on = p.on;
     });
     const flying = new Set<string>();
     for (const pr of this.game.projectiles) {
@@ -231,6 +239,7 @@ export class GameRoom extends Room<{ state: GameState }> {
         v = new ProjectileState();
         v.hero = pr.hero;
         v.owner = pr.owner;
+        v.yaw = pr.yaw;
         s.projectiles.set(key, v);
       }
       v.x = pr.pos.x;
@@ -239,6 +248,21 @@ export class GameRoom extends Room<{ state: GameState }> {
       v.phase = pr.phase;
     }
     for (const key of [...s.projectiles.keys()]) if (!flying.has(key)) s.projectiles.delete(key);
+    const bolts = new Set<string>();
+    for (const b of this.game.bolts) {
+      const key = String(b.id);
+      bolts.add(key);
+      let v = s.bolts.get(key);
+      if (!v) {
+        v = new BoltState();
+        s.bolts.set(key, v);
+      }
+      v.x = b.pos.x;
+      v.y = b.pos.y;
+      v.z = b.pos.z;
+      v.reflected = b.reflected;
+    }
+    for (const key of [...s.bolts.keys()]) if (!bolts.has(key)) s.bolts.delete(key);
     s.cpX = this.game.checkpoint.x;
     s.cpY = this.game.checkpoint.y;
     s.cpZ = this.game.checkpoint.z;
