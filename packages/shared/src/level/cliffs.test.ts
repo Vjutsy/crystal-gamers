@@ -1,4 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { SIM_DT } from "../constants.ts";
+import { createGame, stepGame } from "../game/game.ts";
+import { HERO_IDS, heroTuning, standHeight } from "../heroes.ts";
+import { NO_INPUT } from "../input.ts";
+import { initPhysics, PhysicsWorld } from "../physics/world.ts";
 import { cliffsLevel } from "./cliffs.ts";
 import { jumpFailures, validateLevel } from "./validate.ts";
 
@@ -23,4 +28,28 @@ describe("Cliffs over the sea", () => {
   it("has a way round every key", () => {
     expect(validateLevel(cliffsLevel).filter((p) => p.includes("no way round"))).toEqual([]);
   });
+});
+
+describe("Cliffs over the sea, in motion", () => {
+  beforeAll(async () => {
+    await initPhysics();
+  });
+
+  for (const hero of HERO_IDS) {
+    it(`the spring by the broken bridge throws ${hero} up onto the ledge`, () => {
+      const world = new PhysicsWorld(cliffsLevel);
+      const game = createGame(world, cliffsLevel, ["a"], [hero]);
+      const spring = cliffsLevel.objects?.find((o) => o.kind === "spring");
+      const h = game.heroes.a;
+      if (!spring || !h) throw new Error("setup");
+      const t = heroTuning(hero);
+      h.mover = {
+        ...h.mover,
+        pos: { x: spring.pos.x, y: spring.pos.y + standHeight(t) + 0.3, z: spring.pos.z },
+      };
+      for (let i = 0; i < 240; i++) stepGame(world, game, { a: { ...NO_INPUT } }, SIM_DT);
+      expect(h.mover.pos.y - standHeight(t)).toBeGreaterThan(5.1);
+      expect(h.mover.grounded).toBe(true);
+    });
+  }
 });
