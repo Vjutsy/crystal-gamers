@@ -8,6 +8,23 @@ export interface InputFrame {
   spin: boolean;
   /** Interact (E): revive a downed teammate nearby. */
   interact: boolean;
+  /** Where the mouse points, as a unit direction on the ground plane (0,0 = use facing). */
+  aimX: number;
+  aimZ: number;
+  /** Left mouse button: melee (hold to keep swinging). */
+  attack: boolean;
+  /** Right mouse button: throw the weapon (or recall a stuck spear). */
+  throw: boolean;
 }
 
-export const NO_INPUT: InputFrame = { moveX: 0, moveZ: 0, jump: false, spin: false, interact: false };
+export const NO_INPUT: InputFrame = {
+  moveX: 0,
+  moveZ: 0,
+  jump: false,
+  spin: false,
+  interact: false,
+  aimX: 0,
+  aimZ: 0,
+  attack: false,
+  throw: false,
+};

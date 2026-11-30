@@ -8,6 +8,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { type HeroId, heroes, standHeight, tuning, type Vec3 } from "@cg/shared";
 import { makeMaterial } from "./level-view.ts";
+import { HeldWeapon } from "./weapon-view.ts";
 
 /** Feet-to-centre distance of a hero's capsule. */
 export function heroFeet(hero: HeroId): number {
@@ -25,6 +26,12 @@ export interface HeroLook {
   dash?: number;
   downed: number;
   invuln: number;
+  /** Aim direction on the ground plane. */
+  aim?: { x: number; z: number };
+  /** Seconds since the last swing (animation). */
+  attackT?: number;
+  /** The weapon is thrown (not in hand). */
+  weaponOut?: boolean;
 }
 
 const labelLayer = document.getElementById("labels") as HTMLElement;
@@ -37,6 +44,7 @@ export class HeroView {
   private readonly height: number;
   private readonly radius: number;
   private wasPounding = false;
+  private readonly weapon: HeldWeapon;
   /** Shock ring of a slam landing (Rubfir): grows and fades. */
   private shock: { mesh: Mesh; born: number } | null = null;
 
@@ -52,6 +60,8 @@ export class HeroView {
     this.mat = makeMaterial(scene, `hero-${hero}`, def.color);
     this.mesh.material = this.mat;
     shadows.addShadowCaster(this.mesh);
+    const weaponMat = makeMaterial(scene, `weapon-${hero}`, "#b8b3a8");
+    this.weapon = new HeldWeapon(scene, hero, weaponMat, this.radius);
   }
 
   setName(name: string | null) {
@@ -100,6 +110,12 @@ export class HeroView {
     }
     if (look.downed <= 0) m.position.y -= ((1 - m.scaling.y) * this.height) / 2;
     this.updateShock(look, pos);
+    this.weapon.update(
+      pos,
+      look.aim ?? { x: 0, z: 1 },
+      look.attackT ?? 99,
+      look.downed <= 0 && !look.weaponOut && !look.rolling && look.spinCharge < 0,
+    );
     m.visibility = look.invuln > 0 && Math.floor(performance.now() / 90) % 2 === 0 ? 0.25 : 1;
   }
 
@@ -143,6 +159,7 @@ export class HeroView {
   dispose() {
     this.setName(null);
     this.shock?.mesh.dispose();
+    this.weapon.dispose();
     this.mesh.dispose();
     this.mat.dispose();
   }

@@ -6,20 +6,34 @@ import { Engine } from "@babylonjs/core/Engines/engine";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
+import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder";
 import { CreatePolyhedron } from "@babylonjs/core/Meshes/Builders/polyhedronBuilder";
+import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
-import { type HeroId, heroes, initPhysics, isHeroId, PhysicsWorld, SIM_DT, testLevel } from "@cg/shared";
+import {
+  type HeroId,
+  heroes,
+  initPhysics,
+  isHeroId,
+  PhysicsWorld,
+  PROP_SIZE,
+  SIM_DT,
+  testLevel,
+} from "@cg/shared";
 import { maybeShowDebugPanel } from "./debug-panel.ts";
 import { HeroView, heroFeet } from "./hero-view.ts";
 import { tr } from "./i18n.ts";
-import { bindKeyboard, readInput } from "./input.ts";
+import { bindKeyboard, bindMouse, readInput, setAim } from "./input.ts";
 import { buildCheckpoints, buildLevel, makeMaterial } from "./level-view.ts";
 import { inviteLink, runLobby } from "./lobby.ts";
 import { NetSession, type Session, SoloSession } from "./session.ts";
+import { ThrownWeapon } from "./weapon-view.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -80,6 +94,67 @@ const crystalMeshes = new Map<number, Mesh>();
 /** Meshes for crystals thrown out by hits, keyed by scattered id. */
 const scatteredMeshes = new Map<number, Mesh>();
 
+// --- Training props (SPEC-0003): dummies and crates ------------------------------------
+const crateMat = makeMaterial(scene, "crate", "#8a5a2b");
+const dummyMat = makeMaterial(scene, "dummy", "#c9b27a");
+const propMeshes: Mesh[] = (level.props ?? []).map((p, i) => {
+  const size = PROP_SIZE[p.kind];
+  let m: Mesh;
+  if (p.kind === "crate") {
+    m = CreateBox(`crate${i}`, { width: size.x, height: size.y, depth: size.z }, scene);
+    m.material = crateMat.clone(`crate${i}`);
+  } else {
+    m = CreateCylinder(`dummy${i}`, { diameter: size.x, height: size.y, tessellation: 12 }, scene);
+    m.material = dummyMat.clone(`dummy${i}`);
+    const head = CreateSphere(`dummyHead${i}`, { diameter: 0.55, segments: 8 }, scene);
+    head.parent = m;
+    head.position.y = size.y / 2 + 0.2;
+    head.material = m.material;
+  }
+  m.position.set(p.pos.x, p.pos.y + size.y / 2, p.pos.z);
+  m.rotation.y = ((p.yaw ?? 0) * Math.PI) / 180;
+  shadows.addShadowCaster(m, true);
+  return m;
+});
+/** Thrown weapons in flight, by id. */
+const thrownViews = new Map<number, ThrownWeapon>();
+const thrownMat = makeMaterial(scene, "thrown", "#b8b3a8");
+
+/** Mouse aim: the point on the hero's height plane under the cursor (orthographic camera). */
+const pointer = { x: -1, y: -1 };
+canvas.addEventListener("pointermove", (e) => {
+  const r = canvas.getBoundingClientRect();
+  pointer.x = e.clientX - r.left;
+  pointer.y = e.clientY - r.top;
+});
+function aimAt(hero: { x: number; y: number; z: number }) {
+  if (pointer.x < 0) return;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  const view = camera.getViewMatrix();
+  const proj = camera.getProjectionMatrix();
+  const near = Vector3.Unproject(
+    new Vector3(pointer.x, pointer.y, 0),
+    w,
+    h,
+    Matrix.IdentityReadOnly,
+    view,
+    proj,
+  );
+  const far = Vector3.Unproject(
+    new Vector3(pointer.x, pointer.y, 1),
+    w,
+    h,
+    Matrix.IdentityReadOnly,
+    view,
+    proj,
+  );
+  const dy = far.y - near.y;
+  if (Math.abs(dy) < 1e-6) return;
+  const k = (hero.y - near.y) / dy;
+  setAim(near.x + (far.x - near.x) * k - hero.x, near.z + (far.z - near.z) * k - hero.z);
+}
+
 // --- Own hero -----------------------------------------------------------------------
 // Silhouette: a flat-coloured copy drawn only where the hero is hidden behind level geometry
 // (depth test GREATER), so the isometric camera never loses the player.
@@ -126,6 +201,7 @@ const remoteViews = new Map<string, HeroView>();
 
 $("hint").textContent = tr.hint;
 bindKeyboard(window);
+bindMouse(canvas);
 canvas.focus();
 
 async function start() {
@@ -222,6 +298,34 @@ async function start() {
       if (!alive.has(id)) {
         m.dispose();
         scatteredMeshes.delete(id);
+      }
+    }
+
+    // Aim for the next ticks; props and thrown weapons.
+    aimAt(f.me.pos);
+    f.props.forEach((p, i) => {
+      const m = propMeshes[i];
+      if (!m) return;
+      m.setEnabled(!p.broken);
+      const mat = m.material as StandardMaterial;
+      const k = Math.min(1, p.flash / 0.25);
+      mat.emissiveColor.set(k * 0.9, k * 0.9, k * 0.8);
+      m.scaling.set(1 + k * 0.08, 1 - k * 0.06, 1 + k * 0.08);
+    });
+    const thrown = new Set<number>();
+    for (const p of f.projectiles) {
+      thrown.add(p.id);
+      let v = thrownViews.get(p.id);
+      if (!v) {
+        v = new ThrownWeapon(scene, p.hero, thrownMat);
+        thrownViews.set(p.id, v);
+      }
+      v.update(p.pos, p.from, p.stuck);
+    }
+    for (const [id, v] of thrownViews) {
+      if (!thrown.has(id)) {
+        v.dispose();
+        thrownViews.delete(id);
       }
     }
 

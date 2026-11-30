@@ -29,6 +29,9 @@ export interface PlayerSnap {
   crystals: number;
   invuln: number;
   downed: number;
+  aim: { x: number; z: number };
+  /** Seconds since the last swing. */
+  attackT: number;
 }
 
 /** Plain copy of the server state at one moment (so it can be delayed and buffered). */
@@ -38,6 +41,10 @@ export interface Snapshot {
   taken: boolean[];
   scattered: { id: number; pos: Vec3 }[];
   checkpoint: Vec3;
+  /** Dummies and crates, same order as the level's props. */
+  props: { broken: boolean; flash: number }[];
+  /** Thrown weapons. */
+  projectiles: { id: number; pos: Vec3; hero: HeroId; owner: string; phase: string }[];
 }
 
 export interface Net {
@@ -76,6 +83,8 @@ function toSnapshot(state: any): Snapshot {
       crystals: p.crystals,
       invuln: p.invuln,
       downed: p.downed,
+      aim: { x: p.aimX ?? 0, z: p.aimZ ?? 1 },
+      attackT: p.attackT ?? 99,
       mover: {
         pos: { x: p.x, y: p.y, z: p.z },
         vel: { x: p.vx, y: p.vy, z: p.vz },
@@ -99,8 +108,26 @@ function toSnapshot(state: any): Snapshot {
   state.scattered?.forEach((c: any, id: string) => {
     scattered.push({ id: Number(id), pos: { x: c.x, y: c.y, z: c.z } });
   });
+  const props: Snapshot["props"] = [];
+  // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+  state.props?.forEach((p: any) => {
+    props.push({ broken: p.broken, flash: p.flash });
+  });
+  const projectiles: Snapshot["projectiles"] = [];
+  // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+  state.projectiles?.forEach((p: any, id: string) => {
+    projectiles.push({
+      id: Number(id),
+      pos: { x: p.x, y: p.y, z: p.z },
+      hero: isHeroId(p.hero) ? p.hero : "rubfir",
+      owner: p.owner,
+      phase: p.phase,
+    });
+  });
   return {
     tick: state.tick,
+    props,
+    projectiles,
     players,
     taken: [...(state.taken ?? [])],
     scattered,

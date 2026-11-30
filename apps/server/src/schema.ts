@@ -39,6 +39,10 @@ export const PlayerState = schema(
     invuln: t.number(),
     downed: t.number(),
     interactHeld: t.boolean(),
+    /** Weapons (SPEC-0003): aim direction and seconds since the last swing, for animation. */
+    aimX: t.float32(),
+    aimZ: t.float32(),
+    attackT: t.float32(),
   },
   "PlayerState",
 );
@@ -46,6 +50,20 @@ export type PlayerState = SchemaType<typeof PlayerState>;
 
 export const ScatteredState = schema({ x: t.number(), y: t.number(), z: t.number() }, "ScatteredState");
 export type ScatteredState = SchemaType<typeof ScatteredState>;
+
+/** A dummy or crate (same order as the level's `props`). */
+export const PropStateSchema = schema(
+  { hp: t.float32(), broken: t.boolean(), flash: t.float32() },
+  "PropState",
+);
+export type PropStateSchema = SchemaType<typeof PropStateSchema>;
+
+/** A thrown weapon in flight or stuck in a wall. */
+export const ProjectileState = schema(
+  { x: t.float32(), y: t.float32(), z: t.float32(), hero: t.string(), phase: t.string(), owner: t.string() },
+  "ProjectileState",
+);
+export type ProjectileState = SchemaType<typeof ProjectileState>;
 
 export const GameState = schema(
   {
@@ -55,6 +73,8 @@ export const GameState = schema(
     /** taken[i] = level crystal i has been collected. */
     taken: t.array("boolean"),
     scattered: t.map(ScatteredState),
+    props: t.array(PropStateSchema),
+    projectiles: t.map(ProjectileState),
     cpX: t.number(),
     cpY: t.number(),
     cpZ: t.number(),

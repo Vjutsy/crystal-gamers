@@ -1,5 +1,5 @@
 import RAPIER from "@dimforge/rapier3d-deterministic-compat";
-import type { Level, LevelObject } from "../level/types.ts";
+import type { Level, LevelObject, Prop } from "../level/types.ts";
 import { quatFromEulerDeg, type Vec3 } from "../math.ts";
 import { tuning } from "../tuning.ts";
 
@@ -31,6 +31,12 @@ export interface MoveResult {
  * The world itself is never stepped during play: a character move is a pure function of
  * (level, position, desired delta), which keeps it deterministic and easy to replay.
  */
+/** Collider sizes of props, metres (the base sits on `Prop.pos`). */
+export const PROP_SIZE: Record<Prop["kind"], Vec3> = {
+  crate: { x: 1, y: 1, z: 1 },
+  dummy: { x: 0.6, y: 1.8, z: 0.6 },
+};
+
 export interface CapsuleSize {
   halfHeight: number;
   radius: number;
@@ -43,6 +49,9 @@ export class PhysicsWorld {
   private nextId = 1;
   /** Springs, boosters, … (triggers, not colliders). */
   readonly objects: readonly LevelObject[];
+  /** Dummies and crates, by index in `level.props`; a broken crate's collider is removed. */
+  readonly props: readonly Prop[];
+  private propColliders = new Map<number, RAPIER.Collider>();
 
   constructor(level: Level) {
     this.objects = level.objects ?? [];
@@ -55,6 +64,16 @@ export class PhysicsWorld {
         .setCollisionGroups(LEVEL_GROUPS);
       this.world.createCollider(desc);
     }
+    this.props = level.props ?? [];
+    this.props.forEach((p, i) => {
+      const size = PROP_SIZE[p.kind];
+      const q = quatFromEulerDeg(0, p.yaw ?? 0, 0);
+      const desc = RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2)
+        .setTranslation(p.pos.x, p.pos.y + size.y / 2, p.pos.z)
+        .setRotation(q)
+        .setCollisionGroups(LEVEL_GROUPS);
+      this.propColliders.set(i, this.world.createCollider(desc));
+    });
     // One step builds the broad-phase acceleration structure for the static level.
     this.world.step();
 
@@ -112,6 +131,40 @@ export class PhysicsWorld {
     const ray = new RAPIER.Ray(from, { x: 0, y: -1, z: 0 });
     const hit = this.world.castRay(ray, maxDist, true, undefined, CHARACTER_GROUPS);
     return hit ? from.y - hit.timeOfImpact : null;
+  }
+
+  /** Removes a prop's collider (a broken crate). Safe to call twice. */
+  removeProp(index: number) {
+    const col = this.propColliders.get(index);
+    if (!col) return;
+    this.world.removeCollider(col, false);
+    this.propColliders.delete(index);
+    // Rebuild the query structure so rays and moves stop seeing it (no bodies: nothing moves).
+    this.world.step();
+  }
+
+  hasProp(index: number): boolean {
+    return this.propColliders.has(index);
+  }
+
+  /**
+   * First level/prop surface along a straight segment, ignoring characters.
+   * Returns the distance to it, or null if the segment is clear.
+   */
+  raycast(from: Vec3, dir: Vec3, maxDist: number): { dist: number; normal: Vec3 } | null {
+    const len = Math.hypot(dir.x, dir.y, dir.z);
+    if (len === 0) return null;
+    const d = { x: dir.x / len, y: dir.y / len, z: dir.z / len };
+    const hit = this.world.castRayAndGetNormal(
+      new RAPIER.Ray(from, d),
+      maxDist,
+      true,
+      undefined,
+      CHARACTER_GROUPS,
+    );
+    return hit
+      ? { dist: hit.timeOfImpact, normal: { x: hit.normal.x, y: hit.normal.y, z: hit.normal.z } }
+      : null;
   }
 
   dispose() {

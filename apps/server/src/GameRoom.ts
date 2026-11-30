@@ -22,7 +22,7 @@ import {
   testLevel,
 } from "@cg/shared";
 import { type Client, Room, ServerError } from "@colyseus/core";
-import { GameState, PlayerState, ScatteredState } from "./schema.ts";
+import { GameState, PlayerState, ProjectileState, PropStateSchema, ScatteredState } from "./schema.ts";
 import { tickStats } from "./tick-stats.ts";
 
 /** Seconds a dropped player keeps their hero and seat. */
@@ -188,6 +188,9 @@ export class GameRoom extends Room<{ state: GameState }> {
     p.invuln = h.invuln;
     p.downed = h.downed;
     p.interactHeld = h.interactHeld;
+    p.aimX = h.weapon.aim.x;
+    p.aimZ = h.weapon.aim.z;
+    p.attackT = h.weapon.attackT;
   }
 
   private writeWorld() {
@@ -209,6 +212,33 @@ export class GameRoom extends Room<{ state: GameState }> {
       v.z = c.pos.z;
     }
     for (const key of [...s.scattered.keys()]) if (!alive.has(key)) s.scattered.delete(key);
+    this.game.props.forEach((p, i) => {
+      let v = s.props[i];
+      if (!v) {
+        v = new PropStateSchema();
+        s.props[i] = v;
+      }
+      v.hp = Number.isFinite(p.hp) ? p.hp : -1;
+      v.broken = p.broken;
+      v.flash = p.flash;
+    });
+    const flying = new Set<string>();
+    for (const pr of this.game.projectiles) {
+      const key = String(pr.id);
+      flying.add(key);
+      let v = s.projectiles.get(key);
+      if (!v) {
+        v = new ProjectileState();
+        v.hero = pr.hero;
+        v.owner = pr.owner;
+        s.projectiles.set(key, v);
+      }
+      v.x = pr.pos.x;
+      v.y = pr.pos.y;
+      v.z = pr.pos.z;
+      v.phase = pr.phase;
+    }
+    for (const key of [...s.projectiles.keys()]) if (!flying.has(key)) s.projectiles.delete(key);
     s.cpX = this.game.checkpoint.x;
     s.cpY = this.game.checkpoint.y;
     s.cpZ = this.game.checkpoint.z;

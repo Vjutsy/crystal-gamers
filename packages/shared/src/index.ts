@@ -1,5 +1,6 @@
 export * from "./constants.ts";
 export * from "./crystals.ts";
+export * from "./game/combat.ts";
 export * from "./game/game.ts";
 export * from "./heroes.ts";
 export * from "./input.ts";
