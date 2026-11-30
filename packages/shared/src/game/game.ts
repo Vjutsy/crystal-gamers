@@ -83,6 +83,10 @@ export interface GameState {
   spawn: Vec3;
   /** Shared respawn point of the whole team (last checkpoint anyone touched), at feet level. */
   checkpoint: Vec3;
+  /** Seconds of play since the level started. */
+  time: number;
+  /** When the level was finished (the boss beaten), in `time` seconds; null while playing. */
+  finished: number | null;
   /** Dummies and crates, by index in the level's `props`. */
   props: PropState[];
   /** Thrown weapons in flight (or stuck). */
@@ -112,6 +116,8 @@ export type GameEvent =
   | { type: "checkpoint"; hero: string }
   | { type: "pound"; hero: string }
   | { type: "stomp"; hero: string }
+  /** The boss is beaten: the level is done (SPEC-0005). */
+  | { type: "levelComplete"; time: number }
   | CombatEvent
   | EnemyEvent
   | BossEvent;
@@ -174,6 +180,8 @@ export function createGame(
     nextScatterId: 1,
     spawn: spawnFeet,
     checkpoint: { ...spawnFeet },
+    time: 0,
+    finished: null,
     props: createProps(level),
     projectiles: [],
     nextProjectileId: 1,
@@ -299,6 +307,7 @@ export function stepGame(
   dt: number,
 ): GameEvent[] {
   const events: GameEvent[] = [];
+  game.time += dt;
   for (const id of Object.keys(game.heroes).sort()) {
     const h = game.heroes[id];
     if (!h) continue;
@@ -501,7 +510,13 @@ export function stepGame(
     }
   }
 
-  if (game.boss && game.arena) stepBoss(game.boss, bossWorld(world, game, game.arena, events), dt);
+  if (game.boss && game.arena) {
+    stepBoss(game.boss, bossWorld(world, game, game.arena, events), dt);
+    if (game.finished === null && game.boss.mode === "dead") {
+      game.finished = game.time;
+      events.push({ type: "levelComplete", time: game.time });
+    }
+  }
 
   // Thrown crystals: simple ballistic flight with bouncy landings.
   for (const c of game.scattered) {

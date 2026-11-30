@@ -38,6 +38,11 @@ export interface Frame {
   taken(id: number): boolean;
   scattered: { id: number; pos: Vec3; fading: boolean }[];
   checkpoint: Vec3;
+  /** Seconds of play, and when the level was finished (null while playing). */
+  time: number;
+  finished: number | null;
+  /** Restarts of the level so far (online: a change means the server started it over). */
+  round: number;
   others: { id: string; name: string; hero: HeroId; connected: boolean; look: HeroLook }[];
   /** Dummies and crates (level order): broken ones are hidden, hit ones flash. */
   props: { broken: boolean; flash: number; on: boolean }[];
@@ -58,6 +63,8 @@ export interface Session {
   tick(input: InputFrame): void;
   /** `alpha` = how far we are between the last two ticks (0..1), `dt` = frame time, s. */
   frame(alpha: number, dt: number): Frame;
+  /** "Play again" once the level is finished. */
+  restart(): void;
 }
 
 function lerp(a: Vec3, b: Vec3, k: number): Vec3 {
@@ -77,6 +84,11 @@ export class SoloSession implements Session {
   ) {
     this.game = createGame(world, level, [SoloSession.ME], [hero]);
     this.prev = this.hero().mover;
+  }
+
+  restart() {
+    // Simplest clean start: the page again, same level and hero (?hero / remembered pick).
+    location.reload();
   }
 
   private hero() {
@@ -131,6 +143,9 @@ export class SoloSession implements Session {
       taken: (id) => g.crystals.find((c) => c.id === id)?.taken ?? false,
       scattered: g.scattered.map((c) => ({ id: c.id, pos: c.pos, fading: c.age > tuning.scatter.life - 1 })),
       checkpoint: g.checkpoint,
+      time: g.time,
+      finished: g.finished,
+      round: 0,
       others: [],
       status: null,
     };
@@ -168,6 +183,10 @@ export class NetSession implements Session {
     private net: Net,
     private arena: Arena | null = null,
   ) {}
+
+  restart() {
+    this.net.restart();
+  }
 
   private bodyFor(hero: HeroId): number {
     if (this.body?.hero !== hero) {
@@ -367,6 +386,9 @@ export class NetSession implements Session {
       taken: (id) => s?.taken[id] ?? false,
       scattered: (s?.scattered ?? []).map((c) => ({ ...c, fading: false })),
       checkpoint: s?.checkpoint ?? { x: 0, y: 0, z: 0 },
+      time: s?.time ?? 0,
+      finished: s?.finished ?? null,
+      round: s?.round ?? 0,
       others,
       props: s?.props ?? [],
       enemies: (s?.enemies ?? []).map((e) => ({

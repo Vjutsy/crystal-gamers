@@ -272,6 +272,10 @@ describe("Raven Sorcerer", () => {
     h.mover = { ...h.mover, pos: { x: b.pos.x, y: 1.3, z: b.pos.z - 1.8 }, vel: { x: 0, y: 0, z: 0 } };
     const events = play(world, game, () => ({ a: { aimX: 0, aimZ: 1, attack: true } }), 60);
     expect(events.some((e) => e.type === "bossDefeated")).toBe(true);
+    // That finishes the level.
+    expect(events.some((e) => e.type === "levelComplete")).toBe(true);
+    expect(game.finished).not.toBeNull();
+    expect(game.finished ?? Infinity).toBeLessThanOrEqual(game.time);
     expect(b.mode).toBe("dead");
     expect(world.hasBox(ARENA_GATE_KEY)).toBe(false);
   });

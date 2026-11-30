@@ -80,6 +80,40 @@
       #boss .thin .fill {
         background: #e8d9a0;
       }
+      #done {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: rgba(30, 26, 22, 0.55);
+        z-index: 1500;
+        color: #f4ecdc;
+        text-align: center;
+      }
+      #done[hidden] {
+        display: none;
+      }
+      #done .card {
+        background: rgba(40, 34, 28, 0.92);
+        padding: 24px 36px;
+        border-radius: 14px;
+        font-size: 17px;
+        line-height: 1.7;
+      }
+      #done h2 {
+        margin: 0 0 8px;
+        font-size: 28px;
+      }
+      #done button {
+        margin: 12px 6px 0;
+        font: inherit;
+        padding: 6px 16px;
+        border: 0;
+        border-radius: 8px;
+        background: #3fb8ac;
+        color: #1c1a17;
+        cursor: pointer;
+      }
       #lobby {
         position: fixed;
         inset: 0;
@@ -270,6 +304,15 @@
       <span id="boss-name"></span>
       <div class="bar"><div class="fill" id="boss-hp"></div></div>
       <div class="bar thin"><div class="fill" id="boss-balance"></div></div>
+    </div>
+    <div id="done" hidden>
+      <div class="card">
+        <h2 id="done-title">Рівень пройдено!</h2>
+        <div id="done-time"></div>
+        <div id="done-crystals"></div>
+        <button id="done-again" type="button"></button>
+        <button id="done-lobby" type="button"></button>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

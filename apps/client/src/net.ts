@@ -71,6 +71,10 @@ export interface Snapshot {
   taken: boolean[];
   scattered: { id: number; pos: Vec3 }[];
   checkpoint: Vec3;
+  /** Seconds of play; when the level was finished (null while playing); restarts so far. */
+  time: number;
+  finished: number | null;
+  round: number;
   /** Dummies and crates, same order as the level's props. */
   props: { broken: boolean; flash: number; on: boolean }[];
   /** Thrown weapons. */
@@ -86,6 +90,8 @@ export interface Net {
   sessionId: string;
   roomId: string;
   send(seq: number, input: InputFrame): void;
+  /** Asks the server to start the finished level again. */
+  restart(): void;
   /** Snapshots that have "arrived" (after simulated delay), oldest first. Empties the queue. */
   takeSnapshots(): Snapshot[];
   /** Last measured round trip, ms (includes simulated lag). */
@@ -202,6 +208,9 @@ function toSnapshot(state: any): Snapshot {
     taken: [...(state.taken ?? [])],
     scattered,
     checkpoint: { x: state.cpX, y: state.cpY, z: state.cpZ },
+    time: state.time ?? 0,
+    finished: (state.finished ?? -1) >= 0 ? state.finished : null,
+    round: state.round ?? 0,
   };
 }
 
@@ -335,6 +344,7 @@ function wrap(room: Room): Net {
       if (delay <= 0) room.send("input", { seq, input });
       else setTimeout(() => room.send("input", { seq, input }), delay);
     },
+    restart: () => room.send("restart"),
     takeSnapshots: () => {
       const now = performance.now();
       const ready: Snapshot[] = [];

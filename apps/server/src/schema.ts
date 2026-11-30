@@ -136,6 +136,10 @@ export const GameState = schema(
     enemies: t.map(EnemyState),
     /** Holds "raven" when the level has a boss. */
     boss: t.map(BossSchema),
+    /** Seconds of play; when the level was finished (-1 while playing); restarts so far. */
+    time: t.float32(),
+    finished: t.float32(),
+    round: t.uint16(),
     cpX: t.number(),
     cpY: t.number(),
     cpZ: t.number(),

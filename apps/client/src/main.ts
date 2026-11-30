@@ -116,6 +116,43 @@ function updateBossHud(b: Frame["boss"], dt: number) {
   bal.style.width = `${(100 * b.balance) / Math.max(1, b.maxBalance)}%`;
 }
 
+/** "Level complete" card (SPEC-0005): shown once the boss is beaten. */
+let firstRound: number | null = null;
+function updateDone(f: Frame, session: Session) {
+  // Online "play again": the server started the level over; reload into it (same seat).
+  if (firstRound === null) firstRound = f.round;
+  else if (f.round !== firstRound) {
+    location.reload();
+    return;
+  }
+  const box = $("done");
+  const done = f.finished !== null;
+  if (box.hidden !== done) return;
+  box.hidden = !done;
+  if (!done || f.finished === null) return;
+  const secs = Math.floor(f.finished);
+  const time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+  const total = level.crystals?.length ?? 0;
+  let picked = 0;
+  for (let i = 0; i < total; i++) if (f.taken(i)) picked++;
+  $("done-title").textContent = tr.done.title;
+  $("done-time").textContent = tr.done.time(time);
+  $("done-crystals").textContent = tr.done.crystals(picked, total);
+  const again = $("done-again") as HTMLButtonElement;
+  again.textContent = tr.done.again;
+  again.onclick = () => {
+    again.disabled = true;
+    session.restart();
+  };
+  const lobby = $("done-lobby") as HTMLButtonElement;
+  lobby.textContent = tr.done.lobby;
+  lobby.onclick = () => {
+    const url = new URL(location.href);
+    url.searchParams.delete("room");
+    location.href = url.toString();
+  };
+}
+
 /** Runners (SPEC-0004), by id. */
 const enemyViews = new Map<number, RunnerView>();
 const enemyMats = runnerMats(scene);
@@ -329,6 +366,7 @@ async function start() {
     }
     if (f.boss) ravenView?.update(f.boss, dt);
     updateBossHud(f.boss, dt);
+    updateDone(f, session);
     const liveEnemies = new Set<number>();
     for (const e of f.enemies) {
       liveEnemies.add(e.id);

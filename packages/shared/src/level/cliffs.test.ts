@@ -25,6 +25,10 @@ describe("Cliffs over the sea", () => {
     expect(problems).toEqual([]);
   });
 
+  it("passes the level validator: every team can finish it", () => {
+    expect(validateLevel(cliffsLevel)).toEqual([]);
+  });
+
   it("has a way round every key", () => {
     expect(validateLevel(cliffsLevel).filter((p) => p.includes("no way round"))).toEqual([]);
   });

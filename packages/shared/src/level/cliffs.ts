@@ -7,7 +7,8 @@ import { orientLevel } from "./orient.ts";
  * Screen-aligned coordinates (+Z = up the screen), see orientLevel. Under it all is the sea:
  * fall off and you are back at the last checkpoint.
  *
- * Built so far: 1 beach, 2 cliff path, 3 rockfall, 4 totem cave, 5 broken bridge, 6 old gates.
+ * Sections: 1 beach, 2 cliff path, 3 rockfall, 4 totem cave, 5 broken bridge, 6 old gates,
+ * 7 summit and the Raven's arena.
  */
 const b = new LevelBuilder();
 
@@ -158,4 +159,14 @@ b.ground(8, 26, 166, 178, 5.2)
   .checkpoint("cp3", { x: 18, y: 5.2, z: 184 })
   .path("summit", "cp3");
 
-export const cliffsLevel = orientLevel(b.build("cliffs-over-the-sea", { x: 0, y: 1, z: 0 }));
+// --- 7. Summit: the last runners, a rock bridge, a checkpoint at the gate, the Raven -------
+b.runner({ x: 11, y: 5.2, z: 193 })
+  .runner({ x: 22, y: 5.2, z: 196 })
+  .crystalLine({ x: 10, y: 5.2, z: 190 }, { x: 24, y: 5.2, z: 190 }, 5)
+  .ground(15, 19, 200, 206, 5.2)
+  .checkpoint("cp4", { x: 17, y: 5.2, z: 203 })
+  .path("summit", "cp4");
+const arena = b.arena({ x: 17, y: 5.2, z: 217 }, 9, 180);
+b.node("arena", { x: 17, y: 5.2, z: 217 }, "arena").path("cp4", "arena");
+
+export const cliffsLevel = orientLevel(b.build("cliffs-over-the-sea", { x: 0, y: 1, z: 0 }, arena));
