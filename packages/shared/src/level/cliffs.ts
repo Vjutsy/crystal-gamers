@@ -7,7 +7,7 @@ import { orientLevel } from "./orient.ts";
  * Screen-aligned coordinates (+Z = up the screen), see orientLevel. Under it all is the sea:
  * fall off and you are back at the last checkpoint.
  *
- * Built so far: 1 beach, 2 cliff path, 3 rockfall.
+ * Built so far: 1 beach, 2 cliff path, 3 rockfall, 4 totem cave, 5 broken bridge, 6 old gates.
  */
 const b = new LevelBuilder();
 
@@ -76,5 +76,86 @@ b.ground(10, 17, 70, 100, 3)
   )
   .path("hop-5", "corridor-end", [{ up: 0, across: 1.5 }])
   .crystalLine({ x: 7.25, y: 4, z: 81 }, { x: 7.25, y: 3.5, z: 91 }, 3);
+
+// --- 4. Totem cave: a narrow lane plugged by a totem that shoots down it -----------------
+// Nevetes bats a bolt back and breaks the totem, which opens the lane; everyone else takes
+// the gallery to the right (longer, with a gap to jump).
+b.ground(10, 26, 100, 102, 3)
+  .ground(10, 16.5, 102, 127, 3)
+  .ground(16.5, 26, 102, 110, 3)
+  .ground(16.5, 26, 112.5, 127, 3)
+  .ground(10, 26, 127, 133, 3)
+  // Lane walls, and the top of the lane with a totem-sized hole the totem sits in.
+  .wall(10, 12.5, 102, 126, 3, 5)
+  .wall(15.5, 16.5, 102, 126, 3, 5)
+  .wall(10, 13.35, 126, 127, 3, 5)
+  .wall(14.65, 16.5, 126, 127, 3, 5)
+  .wall(25, 26, 100, 127, 3, 5)
+  .prop({ kind: "totem", pos: { x: 14, y: 3, z: 126.5 }, yaw: 180 })
+  .node("lane", { x: 14, y: 3, z: 104 })
+  .path("corridor-end", "lane")
+  .node("cave-exit", { x: 14, y: 3, z: 130 })
+  .key("lane", "cave-exit", "nevetes")
+  .crystalLine({ x: 14, y: 3, z: 108 }, { x: 14, y: 3, z: 122 }, 5)
+  .node("cave-strip", { x: 20, y: 3, z: 101 })
+  .path("corridor-end", "cave-strip")
+  .node("gallery-top", { x: 21, y: 3, z: 120 })
+  .path("cave-strip", "gallery-top", [{ up: 0, across: 2.5 }])
+  .path("gallery-top", "cave-exit")
+  .crystalLine({ x: 21, y: 3, z: 104 }, { x: 21, y: 3, z: 124 }, 4)
+  .checkpoint("cp2", { x: 20, y: 3, z: 130.5 })
+  .path("cave-exit", "cp2");
+
+// --- 5. Broken bridge: a 2.2 m cliff face, then planks over the sea ----------------------
+// Erl sticks his spear in the face and steps up; everyone else drops to a lower ledge on the
+// left and takes a spring back up.
+b.ground(10, 26, 133, 140, 3)
+  .ground(10, 26, 140, 150, 5.2)
+  .node("foot", { x: 14, y: 3, z: 137 })
+  .path("cp2", "foot")
+  .node("ledge-top", { x: 14, y: 5.2, z: 145 })
+  .key("foot", "ledge-top", "erl")
+  .crystalLine({ x: 18, y: 5.2, z: 142 }, { x: 24, y: 5.2, z: 142 }, 3)
+  .ground(2, 10, 128, 148, 1)
+  .node("low-ledge", { x: 6, y: 1, z: 138 })
+  .path("foot", "low-ledge", [], { oneWay: true })
+  .object({ kind: "spring", pos: { x: 8, y: 1, z: 145 }, power: 22, push: { x: 7, z: 0 } })
+  .path("low-ledge", "ledge-top", [], { oneWay: true, length: 15 })
+  .slab(15, 19, 150, 157, 5.2)
+  .slab(15, 19, 159.5, 166, 5.2)
+  .node("bridge-end", { x: 17, y: 5.2, z: 163 })
+  .path("ledge-top", "bridge-end", [{ up: 0, across: 2.5 }])
+  .crystalLine({ x: 17, y: 5.2, z: 151 }, { x: 17, y: 5.2, z: 165 }, 4);
+
+// --- 6. Old gates: Emi's whip pulls a lever across the gap, or Rubfir slams the plate; ----
+// everyone else climbs the rocks on the right and drops in behind the wall.
+b.ground(8, 26, 166, 178, 5.2)
+  .wall(8, 12.5, 178, 178.6, 5.2, 5)
+  .wall(15.5, 21, 178, 178.6, 5.2, 5)
+  .prop({ kind: "gate", pos: { x: 14, y: 5.2, z: 178.3 }, id: "old-gate" })
+  .ground(2, 5, 171, 174, 5.2)
+  .prop({ kind: "lever", pos: { x: 3.5, y: 5.2, z: 172.5 }, opens: "old-gate" })
+  .prop({ kind: "plate", pos: { x: 11, y: 5.2, z: 172 }, opens: "old-gate" })
+  .runner({ x: 20, y: 5.2, z: 170 })
+  .runner({ x: 12, y: 5.2, z: 168 })
+  .node("gate-front", { x: 14, y: 5.2, z: 174 })
+  .path("bridge-end", "gate-front")
+  .ground(8, 26, 180, 200, 5.2)
+  .node("summit", { x: 14, y: 5.2, z: 186 })
+  .key("gate-front", "summit", "emi")
+  .key("gate-front", "summit", "rubfir")
+  .crystalLine({ x: 14, y: 5.2, z: 181 }, { x: 14, y: 5.2, z: 184 }, 3)
+  // The climb round: two rock steps, a ledge over the end of the wall, a drop down.
+  .ground(22, 26, 172, 175, 6.2)
+  .ground(22, 26, 175, 178, 7.2)
+  .ground(21, 26, 178, 180, 7.2)
+  .node("climb-top", { x: 23.5, y: 7.2, z: 179 })
+  .path("gate-front", "climb-top", [
+    { up: 1, across: 0 },
+    { up: 1, across: 0 },
+  ])
+  .path("climb-top", "summit", [], { oneWay: true })
+  .checkpoint("cp3", { x: 18, y: 5.2, z: 184 })
+  .path("summit", "cp3");
 
 export const cliffsLevel = orientLevel(b.build("cliffs-over-the-sea", { x: 0, y: 1, z: 0 }));
