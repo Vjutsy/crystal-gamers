@@ -143,6 +143,48 @@ export const tuning = {
     /** Below this height the hero respawns. */
     killY: -15,
   },
+  /** The Raven Sorcerer (SPEC-0004). */
+  boss: {
+    /** Health solo; ×hpScale[players − 1] with more heroes */
+    baseHp: 60,
+    hpScale: [1, 1.5, 2, 2.5],
+    /** Balance (hits from below before it falls), + per extra hero */
+    baseBalance: 6,
+    balancePerPlayer: 2,
+    /** Body size, m */
+    radius: 1.2,
+    halfHeight: 0.9,
+    /** Height of its centre over the arena floor while flying, m: just over the heroes' heads,
+     *  low enough for every hero's thrown weapon to reach it */
+    airHeight: 1.9,
+    /** Circling: radius as a share of the arena radius, and speed, rad/s */
+    orbitRadius: 0.55,
+    orbitSpeed: 0.35,
+    /** s before the first action, then between actions in phases 1, 2, 3 */
+    firstAction: 2,
+    actionEvery: [3.2, 2.5, 1.9],
+    /** Chances of calling runners and of diving (the rest is casting an orb) */
+    summonChance: 0.2,
+    diveChance: 0.35,
+    /** Runners per call: base + 1 per extra hero + 1 per phase past the first; never more than the cap alive */
+    summonBase: 2,
+    summonCap: 10,
+    /** Orb speed, m/s (totem bolts fly at 8) */
+    orbSpeed: 7,
+    /** Dive: shadow shown for windup s, drop takes diveTime s, hurts within diveRadius m */
+    diveWindup: 1.2,
+    diveTime: 0.4,
+    diveRadius: 2.2,
+    /** s to fall, s on the ground (the window to hurt it), s to rise again */
+    fallTime: 0.5,
+    groundTime: 4.5,
+    riseTime: 1,
+    /** Balance taken by a reflected orb; health taken by Rubfir's slam on the ground */
+    reflectedPower: 3,
+    poundDamage: 4,
+    /** s of the hit flash */
+    flash: 0.2,
+  },
   /** Enemies (SPEC-0004). */
   enemies: {
     runner: {
