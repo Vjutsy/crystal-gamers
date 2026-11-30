@@ -1,7 +1,8 @@
 import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { Quaternion } from "@babylonjs/core/Maths/math.vector";
+import { Quaternion, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
@@ -16,16 +17,50 @@ import {
   tuning,
 } from "@cg/shared";
 
-const STYLE_COLORS: Record<SolidStyle, string> = {
-  grass: "#4fd27e",
-  dirt: "#c9773a",
-  block: "#ffd23f",
-  ramp: "#ff9a3c",
-  step: "#5aa9ff",
-  rock: "#8a8178",
-  sand: "#d8c49a",
-  wood: "#8a5a36",
+/**
+ * Metres one copy of a surface texture covers (ADR-0004). Textures are watercolour swatches made
+ * by tools/textures/make_textures.py, one per style, in public/textures/.
+ */
+const TEXTURE_TILE: Record<SolidStyle, number> = {
+  grass: 5,
+  dirt: 4,
+  block: 3,
+  ramp: 3,
+  step: 2,
+  rock: 4,
+  sand: 5,
+  wood: 3,
 };
+
+function surfaceMaterial(scene: Scene, style: SolidStyle): StandardMaterial {
+  const m = makeMaterial(scene, `lvl-${style}`, "#ffffff");
+  const tex = new Texture(`${import.meta.env.BASE_URL}textures/${style}.png`, scene);
+  tex.anisotropicFilteringLevel = 8;
+  m.diffuseTexture = tex;
+  return m;
+}
+
+/**
+ * Per-face UVs so a texture keeps its size in metres on every box, whatever the box's size,
+ * and lines up across neighbouring boxes (world-aligned) unless the box is rotated.
+ * Babylon's box face order: back, front, right, left, top, bottom.
+ */
+function boxUVs(
+  pos: { x: number; y: number; z: number },
+  size: { x: number; y: number; z: number },
+  tile: number,
+  rotated: boolean,
+) {
+  const o = rotated
+    ? { x: 0, y: 0, z: 0 }
+    : { x: pos.x - size.x / 2, y: pos.y - size.y / 2, z: pos.z - size.z / 2 };
+  const rect = (u0: number, v0: number, w: number, h: number) =>
+    new Vector4(u0 / tile, v0 / tile, (u0 + w) / tile, (v0 + h) / tile);
+  const xy = rect(o.x, o.y, size.x, size.y);
+  const zy = rect(o.z, o.y, size.z, size.y);
+  const xz = rect(o.x, o.z, size.x, size.z);
+  return [xy, xy, zy, zy, xz, xz];
+}
 
 export function makeMaterial(scene: Scene, name: string, hex: string): StandardMaterial {
   const m = new StandardMaterial(name, scene);
@@ -40,10 +75,20 @@ export function buildLevel(scene: Scene, level: Level, shadows: ShadowGenerator)
   level.solids.forEach((s, i) => {
     let mat = mats.get(s.style);
     if (!mat) {
-      mat = makeMaterial(scene, `lvl-${s.style}`, STYLE_COLORS[s.style]);
+      mat = surfaceMaterial(scene, s.style);
       mats.set(s.style, mat);
     }
-    const box = CreateBox(`solid${i}`, { width: s.size.x, height: s.size.y, depth: s.size.z }, scene);
+    const box = CreateBox(
+      `solid${i}`,
+      {
+        width: s.size.x,
+        height: s.size.y,
+        depth: s.size.z,
+        faceUV: boxUVs(s.pos, s.size, TEXTURE_TILE[s.style], s.rot !== undefined),
+        wrap: true,
+      },
+      scene,
+    );
     box.position.set(s.pos.x, s.pos.y, s.pos.z);
     if (s.rot) {
       const q = quatFromEulerDeg(s.rot[0], s.rot[1], s.rot[2]);
