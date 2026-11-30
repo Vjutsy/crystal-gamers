@@ -1,10 +1,13 @@
 import {
   type BossMode,
+  DEFAULT_LEVEL,
   DEFAULT_SERVER_PORT,
   GAME_ROOM,
   type HeroId,
   type InputFrame,
   isHeroId,
+  isLevelId,
+  type LevelId,
   type MoverState,
   type Vec3,
 } from "@cg/shared";
@@ -250,7 +253,8 @@ export async function wakeServer(url: string, onSlow: () => void, timeoutMs = 90
 /** Creates a room or joins one by code. Throws JoinFailed. */
 export async function connect(url: string, req: JoinRequest, name: string, hero: HeroId): Promise<Net> {
   const client = new Client(url);
-  const opts = { name, hero };
+  // The level only matters when creating: a joined room keeps its own.
+  const opts = { name, hero, level: currentLevelId() };
   try {
     return wrap(
       await withTimeout(
@@ -271,11 +275,20 @@ export async function connect(url: string, req: JoinRequest, name: string, hero:
 export async function roomInfo(
   url: string,
   code: string,
-): Promise<{ exists: false } | { exists: true; full: boolean; taken: { hero: string; name: string }[] }> {
+): Promise<
+  | { exists: false }
+  | { exists: true; full: boolean; taken: { hero: string; name: string }[]; level: string | null }
+> {
   const res = await withTimeout(fetch(`${httpBase(url)}/room/${code}`, { cache: "no-store" }), 10_000);
   if (res.status === 404) return { exists: false };
   if (!res.ok) throw new JoinFailed("unreachable");
   return await res.json();
+}
+
+/** The level this page plays: ?level=…, or the default one. */
+export function currentLevelId(): LevelId {
+  const v = new URLSearchParams(location.search).get("level");
+  return isLevelId(v) ? v : DEFAULT_LEVEL;
 }
 
 function httpBase(url: string): string {

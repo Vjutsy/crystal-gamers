@@ -4,6 +4,7 @@ import { pickHero, type Taken } from "./hero-picker.ts";
 import { tr } from "./i18n.ts";
 import {
   connect,
+  currentLevelId,
   JoinFailed,
   type JoinRequest,
   type Net,
@@ -41,6 +42,7 @@ export function inviteLink(code: string): string {
   const url = new URL(location.href);
   url.searchParams.delete("name");
   url.searchParams.set("room", code);
+  url.searchParams.set("level", currentLevelId());
   return url.toString();
 }
 
@@ -168,6 +170,14 @@ function showLobby(url: string): Promise<LobbyChoice> {
             const info = await roomInfo(url, req.code);
             if (!info.exists) return fail(tr.lobby.errors["not-found"]);
             if (info.full) return fail(tr.lobby.errors.full);
+            // The room plays another level: reload this page on that level, straight into its lobby.
+            if (info.level && info.level !== currentLevelId()) {
+              const next = new URL(location.href);
+              next.searchParams.set("room", req.code);
+              next.searchParams.set("level", info.level);
+              location.href = next.toString();
+              return;
+            }
             taken = info.taken;
           } catch {
             return fail(tr.lobby.errors.unreachable);

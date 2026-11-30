@@ -2,7 +2,7 @@ import type { HeroId } from "../heroes.ts";
 import type { Vec3 } from "../math.ts";
 
 /** Visual hint only; physics treats every solid the same. */
-export type SolidStyle = "grass" | "dirt" | "block" | "ramp" | "step";
+export type SolidStyle = "grass" | "dirt" | "block" | "ramp" | "step" | "rock" | "sand" | "wood";
 
 /** A static box in the level. Ramps are tilted boxes. */
 export interface Solid {

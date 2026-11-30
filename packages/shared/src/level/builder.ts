@@ -1,0 +1,144 @@
+import type { HeroId } from "../heroes.ts";
+import type { Vec3 } from "../math.ts";
+import type {
+  Arena,
+  EnemySpawn,
+  Level,
+  LevelObject,
+  Prop,
+  RouteJump,
+  RouteLink,
+  RouteNode,
+  Solid,
+  SolidStyle,
+} from "./types.ts";
+
+/** Rock columns go down to here (well under the playable area: falling in is the sea). */
+export const CLIFF_FOOT = -8;
+
+/**
+ * Level "bricks" (SPEC-0005): each call adds geometry and, where it matters, its piece of the
+ * route map, so the map the validator checks stays in step with what is actually built.
+ * Coordinates are screen-aligned (+Z = up the screen, +X = right), as for every level.
+ */
+export class LevelBuilder {
+  readonly solids: Solid[] = [];
+  readonly objects: LevelObject[] = [];
+  readonly props: Prop[] = [];
+  readonly crystals: Vec3[] = [];
+  readonly enemies: EnemySpawn[] = [];
+  readonly nodes: RouteNode[] = [];
+  readonly links: RouteLink[] = [];
+
+  /** A walkable top from x0..x1, z0..z1 at height `top`, on a column down to the cliff foot. */
+  ground(x0: number, x1: number, z0: number, z1: number, top: number, style: SolidStyle = "rock") {
+    const bottom = Math.min(CLIFF_FOOT, top - 1);
+    this.solids.push({
+      pos: { x: (x0 + x1) / 2, y: (top + bottom) / 2, z: (z0 + z1) / 2 },
+      size: { x: Math.abs(x1 - x0), y: top - bottom, z: Math.abs(z1 - z0) },
+      style,
+    });
+    return this;
+  }
+
+  /** A thin slab (bridge planks, platforms that float over the sea). */
+  slab(x0: number, x1: number, z0: number, z1: number, top: number, style: SolidStyle = "wood", thick = 0.4) {
+    this.solids.push({
+      pos: { x: (x0 + x1) / 2, y: top - thick / 2, z: (z0 + z1) / 2 },
+      size: { x: Math.abs(x1 - x0), y: thick, z: Math.abs(z1 - z0) },
+      style,
+    });
+    return this;
+  }
+
+  /** A wall standing on `base`, `height` tall. */
+  wall(
+    x0: number,
+    x1: number,
+    z0: number,
+    z1: number,
+    base: number,
+    height: number,
+    style: SolidStyle = "rock",
+  ) {
+    this.solids.push({
+      pos: { x: (x0 + x1) / 2, y: base + height / 2, z: (z0 + z1) / 2 },
+      size: { x: Math.abs(x1 - x0), y: height, z: Math.abs(z1 - z0) },
+      style,
+    });
+    return this;
+  }
+
+  /** Stairs going up the screen: `n` steps of `rise` each, `run` deep, from z0 at height `from`. */
+  stairsUp(x0: number, x1: number, z0: number, from: number, n: number, rise: number, run: number) {
+    for (let i = 1; i <= n; i++) {
+      this.ground(x0, x1, z0 + (i - 1) * run, z0 + i * run, from + i * rise, "step");
+    }
+    return this;
+  }
+
+  object(o: LevelObject) {
+    this.objects.push(o);
+    return this;
+  }
+
+  checkpoint(id: string, pos: Vec3) {
+    this.objects.push({ kind: "checkpoint", pos });
+    this.nodes.push({ id, pos, kind: "checkpoint" });
+    return this;
+  }
+
+  prop(p: Prop) {
+    this.props.push(p);
+    return this;
+  }
+
+  runner(pos: Vec3, yaw?: number) {
+    this.enemies.push({ kind: "runner", pos, yaw });
+    return this;
+  }
+
+  /** `n` crystals on a line, hovering 1 m over the given feet positions. */
+  crystalLine(from: Vec3, to: Vec3, n: number) {
+    for (let i = 0; i < n; i++) {
+      const k = n === 1 ? 0.5 : i / (n - 1);
+      this.crystals.push({
+        x: from.x + (to.x - from.x) * k,
+        y: from.y + (to.y - from.y) * k + 1,
+        z: from.z + (to.z - from.z) * k,
+      });
+    }
+    return this;
+  }
+
+  node(id: string, pos: Vec3, kind?: RouteNode["kind"]) {
+    this.nodes.push({ id, pos, ...(kind ? { kind } : {}) });
+    return this;
+  }
+
+  /** A way open to everyone (with the plain jumps on it). */
+  path(from: string, to: string, jumps: RouteJump[] = [], extra: Partial<RouteLink> = {}) {
+    this.links.push({ from, to, ...(jumps.length ? { jumps } : {}), ...extra });
+    return this;
+  }
+
+  /** A shortcut only `hero` opens. */
+  key(from: string, to: string, hero: HeroId) {
+    this.links.push({ from, to, needs: hero });
+    return this;
+  }
+
+  build(name: string, spawn: Vec3, arena?: Arena): Level {
+    return {
+      name,
+      spawn,
+      solids: this.solids,
+      objects: this.objects,
+      props: this.props,
+      crystals: this.crystals,
+      enemies: this.enemies,
+      ...(arena ? { arena } : {}),
+      route: { nodes: this.nodes, links: this.links },
+    };
+  }
+}

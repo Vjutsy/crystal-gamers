@@ -22,6 +22,9 @@ const STYLE_COLORS: Record<SolidStyle, string> = {
   block: "#ffd23f",
   ramp: "#ff9a3c",
   step: "#5aa9ff",
+  rock: "#8a8178",
+  sand: "#d8c49a",
+  wood: "#8a5a36",
 };
 
 export function makeMaterial(scene: Scene, name: string, hex: string): StandardMaterial {
