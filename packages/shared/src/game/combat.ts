@@ -55,7 +55,7 @@ export interface Projectile {
   travelled: number;
   /** Seconds stuck. */
   age: number;
-  /** Props already hit on this leg (no multi-hits while passing through). */
+  /** Props (index) and targets (negative mark) already hit on this leg: no multi-hits while passing through. */
   hit: number[];
   /** Direction it was thrown, degrees around Y (0 = +Z). */
   yaw: number;
@@ -78,6 +78,8 @@ export type CombatEvent =
   | { type: "open"; prop: number; by: string }
   | { type: "whipPull"; hero: string; by: string }
   | { type: "boltHit"; hero: string; dir: { x: number; z: number } }
+  /** A weapon hit an enemy (or the boss); the game decides what that does. */
+  | { type: "targetHit"; target: number; by: string; power: number; via: "melee" | "thrown" }
   | { type: "reflect"; hero: string }
   | { type: "swing"; hero: string }
   | { type: "throw"; hero: string };
@@ -221,7 +223,31 @@ export interface Fighter {
   t: Tuning;
 }
 
+/** Something weapons can hit besides props: enemies, the boss (SPEC-0004). */
+export interface Target {
+  /** Unique key (an enemy id); reported back in `targetHit`. */
+  key: number;
+  /** Body centre. */
+  pos: Vec3;
+  radius: number;
+  /** Half of the body height. */
+  halfHeight: number;
+}
+
+/** Projectile `hit` lists hold prop indices (>= 0) and targets as negative marks. */
+function targetMark(key: number): number {
+  return -1 - key;
+}
+
+function touchesTarget(t: Target, c: Vec3, r: number): boolean {
+  return (
+    Math.hypot(t.pos.x - c.x, t.pos.z - c.z) <= t.radius + r && Math.abs(t.pos.y - c.y) <= t.halfHeight + r
+  );
+}
+
 export interface CombatWorld {
+  /** Enemies and the boss this tick (rebuilt by the game every tick). */
+  targets?: Target[];
   props: PropState[];
   projectiles: Projectile[];
   nextProjectileId: number;
@@ -295,6 +321,16 @@ export function stepCombat(
         if (along < cosHalf && dist > propRadius(p) + 0.6) return;
         events.push(...damageProp(world, cw.props, i, def.melee.power, f.id));
       });
+      for (const tg of cw.targets ?? []) {
+        const dx = tg.pos.x - f.pos.x;
+        const dz = tg.pos.z - f.pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist - tg.radius > def.melee.range) continue;
+        if (Math.abs(tg.pos.y - f.pos.y) > tg.halfHeight + 1) continue;
+        const along = dist > 1e-6 ? (dx * w.aim.x + dz * w.aim.z) / dist : 1;
+        if (along < cosHalf && dist > tg.radius + 0.6) continue;
+        events.push({ type: "targetHit", target: tg.key, by: f.id, power: def.melee.power, via: "melee" });
+      }
     }
 
     // --- Throw on a new press; a stuck spear is recalled by the next press.
@@ -369,6 +405,7 @@ export function stepCombat(
         z: pr.pos.z + (dz / d) * step,
       };
       hitProps(world, cw, pr, def.radius, def.power, events);
+      hitTargets(cw, pr, def.radius, def.power, events);
       return true;
     }
 
@@ -393,6 +430,7 @@ export function stepCombat(
     const step = speed * dt;
     const before = events.length;
     hitProps(world, cw, pr, def.radius, def.power, events);
+    hitTargets(cw, pr, def.radius, def.power, events);
     if (events.length > before) {
       // Hitting something ends the outward flight (a broken crate lets a spear fly on? no: it comes back).
       pr.phase = "back";
@@ -433,6 +471,16 @@ export function stepCombat(
 
   stepBolts(world, cw, fighters, dt, events);
   return events;
+}
+
+/** A flying weapon hits each enemy at most once per leg. */
+function hitTargets(cw: CombatWorld, pr: Projectile, radius: number, power: number, events: CombatEvent[]) {
+  for (const tg of cw.targets ?? []) {
+    const mark = targetMark(tg.key);
+    if (pr.hit.includes(mark) || !touchesTarget(tg, pr.pos, radius)) continue;
+    pr.hit.push(mark);
+    events.push({ type: "targetHit", target: tg.key, by: pr.owner, power, via: "thrown" });
+  }
 }
 
 function hitProps(

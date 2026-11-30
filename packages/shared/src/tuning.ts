@@ -143,6 +143,28 @@ export const tuning = {
     /** Below this height the hero respawns. */
     killY: -15,
   },
+  /** Enemies (SPEC-0004). */
+  enemies: {
+    runner: {
+      /** m: a hero this close (and in sight) is noticed */
+      noticeRadius: 8,
+      /** m: the chase is given up beyond this */
+      loseRadius: 14,
+      /** m/s running speed (heroes run 7.5–12.5) */
+      speed: 6.5,
+      /** rad/s turning while running */
+      turnRate: 8,
+      /** body radius and height, m */
+      radius: 0.45,
+      height: 0.8,
+      /** m: the highest step it walks onto (it cannot follow heroes up stairs or ledges) */
+      stepUp: 0.3,
+      /** s before a runner placed in the level comes back (if no hero is near its spot) */
+      respawnTime: 15,
+      /** m/s upward bounce of a hero that lands on a runner */
+      stompBounce: 11,
+    },
+  },
 };
 
 export type Tuning = typeof tuning;

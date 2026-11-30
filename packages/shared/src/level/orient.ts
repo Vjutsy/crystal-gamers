@@ -41,5 +41,6 @@ export function orientLevel(level: Level, yawDeg = SCREEN_YAW_DEG): Level {
     objects: level.objects?.map((o) => orientObject(o, yawDeg)),
     crystals: level.crystals?.map((c) => rotateY(c, yawDeg)),
     props: level.props?.map((p) => ({ ...p, pos: rotateY(p.pos, yawDeg), yaw: (p.yaw ?? 0) + yawDeg })),
+    enemies: level.enemies?.map((e) => ({ ...e, pos: rotateY(e.pos, yawDeg), yaw: (e.yaw ?? 0) + yawDeg })),
   };
 }
