@@ -50,6 +50,11 @@ export type BossEvent =
   | { type: "bossDefeated" }
   | { type: "bossReset" };
 
+/** The fight is on (the gate is shut) in these modes. */
+export function bossFighting(mode: BossMode): boolean {
+  return mode !== "waiting" && mode !== "dead";
+}
+
 /** Weapon target key of the boss (runner ids start at 1). */
 export const BOSS_KEY = 0;
 /** Key of the arena gate box in the physics world. */

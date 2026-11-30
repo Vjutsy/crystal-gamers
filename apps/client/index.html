@@ -48,6 +48,38 @@
         color: #fff;
         cursor: pointer;
       }
+      #boss {
+        position: fixed;
+        left: 50%;
+        top: 14px;
+        transform: translateX(-50%);
+        width: min(480px, 70vw);
+        color: #fff;
+        text-align: center;
+        font-size: 15px;
+        text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+        pointer-events: none;
+      }
+      #boss .bar {
+        height: 12px;
+        margin-top: 4px;
+        border-radius: 6px;
+        background: rgba(0, 0, 0, 0.45);
+        overflow: hidden;
+      }
+      #boss .bar.thin {
+        height: 6px;
+        width: 60%;
+        margin: 4px auto 0;
+      }
+      #boss .fill {
+        height: 100%;
+        background: #c8463c;
+        transition: width 0.15s;
+      }
+      #boss .thin .fill {
+        background: #e8d9a0;
+      }
       #lobby {
         position: fixed;
         inset: 0;
@@ -233,6 +265,11 @@
       <span id="crystals"></span><br />
       <span id="hint"></span><br />
       <button id="invite" type="button" hidden></button>
+    </div>
+    <div id="boss" hidden>
+      <span id="boss-name"></span>
+      <div class="bar"><div class="fill" id="boss-hp"></div></div>
+      <div class="bar thin"><div class="fill" id="boss-balance"></div></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -14,6 +14,7 @@ import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
 import { type HeroId, heroes, initPhysics, isHeroId, PhysicsWorld, SIM_DT, testLevel } from "@cg/shared";
+import { RavenView } from "./boss-view.ts";
 import { maybeShowDebugPanel } from "./debug-panel.ts";
 import { RunnerView, runnerMats } from "./enemy-view.ts";
 import { HERO_PARTS_GROUP, HeroView, heroFeet } from "./hero-view.ts";
@@ -22,7 +23,7 @@ import { bindKeyboard, bindMouse, readInput, setAim } from "./input.ts";
 import { buildCheckpoints, buildLevel, makeMaterial } from "./level-view.ts";
 import { inviteLink, runLobby } from "./lobby.ts";
 import { PropView } from "./prop-view.ts";
-import { NetSession, type Session, SoloSession } from "./session.ts";
+import { type Frame, NetSession, type Session, SoloSession } from "./session.ts";
 import { ThrownWeapon } from "./weapon-view.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
@@ -92,6 +93,28 @@ const boltMat = makeMaterial(scene, "bolt", "#ffb347");
 boltMat.emissiveColor.set(0.9, 0.5, 0.1);
 const reflectedMat = makeMaterial(scene, "boltBack", "#7fe0ff");
 reflectedMat.emissiveColor.set(0.3, 0.8, 1);
+/** The Raven Sorcerer and its arena gate (SPEC-0004). */
+const ravenView = level.arena ? new RavenView(scene, shadows, level.arena) : null;
+/** Seconds the "defeated" banner stays up. */
+let bossBannerT = 0;
+let lastBossMode = "";
+
+/** Boss health (and balance, while it flies) at the top of the screen during the fight. */
+function updateBossHud(b: Frame["boss"], dt: number) {
+  const box = $("boss");
+  if (b && b.mode === "dead" && lastBossMode !== "dead" && lastBossMode !== "") bossBannerT = 3;
+  lastBossMode = b?.mode ?? "";
+  bossBannerT = Math.max(0, bossBannerT - dt);
+  const fighting = b !== null && b.mode !== "waiting" && b.mode !== "dead";
+  box.hidden = !fighting && bossBannerT <= 0;
+  if (box.hidden || !b) return;
+  $("boss-name").textContent = fighting ? tr.boss : tr.bossDown;
+  $("boss-hp").style.width = `${(100 * b.hp) / Math.max(1, b.maxHp)}%`;
+  const bal = $("boss-balance");
+  (bal.parentElement as HTMLElement).hidden = !fighting;
+  bal.style.width = `${(100 * b.balance) / Math.max(1, b.maxBalance)}%`;
+}
+
 /** Runners (SPEC-0004), by id. */
 const enemyViews = new Map<number, RunnerView>();
 const enemyMats = runnerMats(scene);
@@ -192,7 +215,7 @@ async function start() {
   const choice = await runLobby();
   const net = choice.kind === "online" ? choice.net : null;
   const session: Session = net
-    ? new NetSession(world, net)
+    ? new NetSession(world, net, testLevel.arena ?? null)
     : new SoloSession(world, level, soloHero(choice.kind === "solo" ? choice.hero : "rubfir"));
   if (net) showInvite(net.roomId);
   else $("status").textContent = tr.solo;
@@ -303,6 +326,8 @@ async function start() {
         boltMeshes.delete(id);
       }
     }
+    if (f.boss) ravenView?.update(f.boss, dt);
+    updateBossHud(f.boss, dt);
     const liveEnemies = new Set<number>();
     for (const e of f.enemies) {
       liveEnemies.add(e.id);

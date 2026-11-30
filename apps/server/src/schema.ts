@@ -96,6 +96,32 @@ export const EnemyState = schema(
 );
 export type EnemyState = SchemaType<typeof EnemyState>;
 
+/** The Raven Sorcerer (SPEC-0004), if the level has an arena. */
+export const BossSchema = schema(
+  {
+    /** BossMode: waiting | air | diving | falling | ground | rising | dead */
+    mode: t.string(),
+    x: t.float32(),
+    y: t.float32(),
+    z: t.float32(),
+    hp: t.float32(),
+    maxHp: t.float32(),
+    balance: t.float32(),
+    maxBalance: t.float32(),
+    phase: t.uint8(),
+    flash: t.float32(),
+    /** Seconds in the current mode (dive wind-up, ground timer). */
+    t: t.float32(),
+    /** Where a dive will land; hasDive false when none. */
+    hasDive: t.boolean(),
+    diveX: t.float32(),
+    diveY: t.float32(),
+    diveZ: t.float32(),
+  },
+  "BossSchema",
+);
+export type BossSchema = SchemaType<typeof BossSchema>;
+
 export const GameState = schema(
   {
     /** Server tick counter. */
@@ -108,6 +134,8 @@ export const GameState = schema(
     projectiles: t.map(ProjectileState),
     bolts: t.map(BoltState),
     enemies: t.map(EnemyState),
+    /** Holds "raven" when the level has a boss. */
+    boss: t.map(BossSchema),
     cpX: t.number(),
     cpY: t.number(),
     cpZ: t.number(),

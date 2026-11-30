@@ -24,6 +24,7 @@ import {
 import { type Client, Room, ServerError } from "@colyseus/core";
 import {
   BoltState,
+  BossSchema,
   EnemyState,
   GameState,
   PlayerState,
@@ -282,6 +283,29 @@ export class GameRoom extends Room<{ state: GameState }> {
       v.deadT = Math.min(r.deadT, 1);
     }
     for (const key of [...s.enemies.keys()]) if (!enemies.has(key)) s.enemies.delete(key);
+    const b = this.game.boss;
+    if (b) {
+      let v = s.boss.get("raven");
+      if (!v) {
+        v = new BossSchema();
+        s.boss.set("raven", v);
+      }
+      v.mode = b.mode;
+      v.x = b.pos.x;
+      v.y = b.pos.y;
+      v.z = b.pos.z;
+      v.hp = b.hp;
+      v.maxHp = b.maxHp;
+      v.balance = b.balance;
+      v.maxBalance = b.maxBalance;
+      v.phase = b.phase;
+      v.flash = b.flash;
+      v.t = b.t;
+      v.hasDive = b.diveTo !== null;
+      v.diveX = b.diveTo?.x ?? 0;
+      v.diveY = b.diveTo?.y ?? 0;
+      v.diveZ = b.diveTo?.z ?? 0;
+    }
     s.cpX = this.game.checkpoint.x;
     s.cpY = this.game.checkpoint.y;
     s.cpZ = this.game.checkpoint.z;

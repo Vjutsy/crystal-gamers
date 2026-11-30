@@ -1,4 +1,7 @@
 import {
+  ARENA_GATE_KEY,
+  type Arena,
+  bossFighting,
   CorrectionSmoother,
   centerAt,
   createGame,
@@ -23,7 +26,7 @@ import {
 } from "@cg/shared";
 import type { HeroLook } from "./hero-view.ts";
 import { tr } from "./i18n.ts";
-import type { EnemySnap, Net, Snapshot } from "./net.ts";
+import type { BossSnap, EnemySnap, Net, Snapshot } from "./net.ts";
 
 /** What the renderer needs for one frame, the same for solo and online play. */
 export interface Frame {
@@ -42,6 +45,8 @@ export interface Frame {
   bolts: { id: number; pos: Vec3; reflected: boolean }[];
   /** Runners: feet position, facing; dead ones fade out. */
   enemies: EnemySnap[];
+  /** The Raven Sorcerer, if the level has one. */
+  boss: BossSnap | null;
   /** Thrown weapons; `from` = the thrower's position (for the whip's rope). */
   projectiles: { id: number; pos: Vec3; hero: HeroId; from: Vec3 | null; stuck: boolean }[];
   /** New HUD status line, or null to keep the old one. */
@@ -102,6 +107,18 @@ export class SoloSession implements Session {
       props: g.props.map((p) => ({ broken: p.broken, flash: p.flash, on: p.on })),
       bolts: g.bolts.map((b) => ({ id: b.id, pos: b.pos, reflected: b.reflected })),
       enemies: g.enemies.map((r) => ({ id: r.id, pos: r.pos, yaw: r.yaw, alive: r.alive, deadT: r.deadT })),
+      boss: g.boss && {
+        mode: g.boss.mode,
+        pos: g.boss.pos,
+        hp: g.boss.hp,
+        maxHp: g.boss.maxHp,
+        balance: g.boss.balance,
+        maxBalance: g.boss.maxBalance,
+        phase: g.boss.phase,
+        flash: g.boss.flash,
+        t: g.boss.t,
+        diveTo: g.boss.diveTo,
+      },
       projectiles: g.projectiles.map((p) => ({
         id: p.id,
         pos: p.pos,
@@ -144,10 +161,12 @@ export class NetSession implements Session {
   private projBuffers = new Map<number, SampleBuffer>();
   private boltBuffers = new Map<number, SampleBuffer>();
   private enemyBuffers = new Map<number, SampleBuffer>();
+  private bossBuffer = new SampleBuffer();
 
   constructor(
     private world: PhysicsWorld,
     private net: Net,
+    private arena: Arena | null = null,
   ) {}
 
   private bodyFor(hero: HeroId): number {
@@ -227,6 +246,13 @@ export class NetSession implements Session {
         this.world.addBox(p.id, b.center, b.size, b.yaw);
       }
     }
+    // The arena gate shuts our predicted way out too while the boss fight is on.
+    const gate = this.arena?.gate;
+    if (gate && s.boss && bossFighting(s.boss.mode)) {
+      spears.add(ARENA_GATE_KEY);
+      if (!this.world.hasBox(ARENA_GATE_KEY))
+        this.world.addBox(ARENA_GATE_KEY, gate.pos, gate.size, gate.yaw ?? 0);
+    }
     for (const key of this.world.boxKeys()) if (!spears.has(key)) this.world.removeBox(key);
     for (const b of s.bolts) {
       let buf = this.boltBuffers.get(b.id);
@@ -248,6 +274,7 @@ export class NetSession implements Session {
     }
     const enemyIds = new Set(s.enemies.map((e) => e.id));
     for (const id of this.enemyBuffers.keys()) if (!enemyIds.has(id)) this.enemyBuffers.delete(id);
+    if (s.boss) this.bossBuffer.push({ t: now, pos: s.boss.pos });
 
     const me = s.players.get(this.net.sessionId);
     if (!me) return;
@@ -346,6 +373,7 @@ export class NetSession implements Session {
         ...e,
         pos: e.alive ? (this.enemyBuffers.get(e.id)?.sample(renderTime) ?? e.pos) : e.pos,
       })),
+      boss: s?.boss ? { ...s.boss, pos: this.bossBuffer.sample(renderTime) ?? s.boss.pos } : null,
       bolts: (s?.bolts ?? []).map((b) => ({
         id: b.id,
         pos: this.boltBuffers.get(b.id)?.sample(renderTime) ?? b.pos,

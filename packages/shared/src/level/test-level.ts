@@ -180,13 +180,47 @@ const enemies: Level["enemies"] = [
   { kind: "runner", pos: { x: -20, y: 0, z: -12 } },
 ];
 
+/**
+ * Raven arena (SPEC-0004): off the right edge of the playground, over a bridge at z = -14.
+ * A round floor walled by 4 m segments, with a gap facing the bridge that the gate shuts.
+ */
+const ARENA_C = { x: 42, y: 0, z: -14 };
+const ARENA_R = 9;
+const ARENA_WALL_R = 9.8;
+const ARENA_SEGMENTS = 20;
+const arenaSolids: Solid[] = [
+  // Bridge from the playground and the arena floor.
+  { pos: { x: 26.5, y: -0.5, z: -14 }, size: { x: 5, y: 1, z: 4 }, style: "grass" },
+  { pos: { x: ARENA_C.x, y: -0.5, z: ARENA_C.z }, size: { x: 22, y: 1, z: 22 }, style: "grass" },
+  ...Array.from({ length: ARENA_SEGMENTS }, (_, i) => (i * 360) / ARENA_SEGMENTS)
+    // The segment facing the bridge (-X, i.e. 270°) is the way in.
+    .filter((deg) => Math.abs(deg - 270) > 1)
+    .map(
+      (deg): Solid => ({
+        pos: {
+          x: ARENA_C.x + Math.sin((deg * Math.PI) / 180) * ARENA_WALL_R,
+          y: 2,
+          z: ARENA_C.z + Math.cos((deg * Math.PI) / 180) * ARENA_WALL_R,
+        },
+        size: { x: 3.4, y: 4, z: 0.6 },
+        rot: [0, deg, 0],
+        style: "block",
+      }),
+    ),
+];
+
 /** Authored in screen-aligned coordinates (+Z = up the screen), see orientLevel. */
 export const testLevel: Level = orientLevel({
   name: "phase1-playground",
   spawn: { x: 0, y: 1, z: 0 },
-  solids,
-  objects,
+  solids: [...solids, ...arenaSolids],
+  objects: [...objects, { kind: "checkpoint", pos: { x: 26.5, y: 0, z: -15.4 } }],
   props,
   crystals,
   enemies,
+  arena: {
+    center: ARENA_C,
+    radius: ARENA_R,
+    gate: { pos: { x: ARENA_C.x - ARENA_WALL_R, y: 2, z: ARENA_C.z }, size: { x: 0.6, y: 4, z: 3.4 } },
+  },
 });
