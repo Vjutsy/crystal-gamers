@@ -7,6 +7,7 @@ import { createMover, type MoverState, stepMover } from "../movement/mover.ts";
 import type { PhysicsWorld } from "../physics/world.ts";
 import { type Tuning, tuning } from "../tuning.ts";
 import {
+  type Bolt,
   breakCratesNear,
   type CombatEvent,
   createProps,
@@ -14,6 +15,7 @@ import {
   type Fighter,
   type Projectile,
   type PropState,
+  pressPlates,
   stepCombat,
   type WeaponState,
 } from "./combat.ts";
@@ -61,6 +63,8 @@ export interface GameState {
   props: PropState[];
   /** Thrown weapons in flight (or stuck). */
   projectiles: Projectile[];
+  /** Totem shots. */
+  bolts: Bolt[];
   nextProjectileId: number;
 }
 
@@ -74,6 +78,39 @@ export type GameEvent =
   | { type: "checkpoint"; hero: string }
   | { type: "pound"; hero: string }
   | CombatEvent;
+
+/**
+ * A hazard touched the hero: crystals fly out and the hero is knocked back along `push`,
+ * or, with no crystals left, the hero goes down. Shared by spikes and totem bolts.
+ */
+export function hurtHero(
+  game: GameState,
+  id: string,
+  h: HeroState,
+  t: Tuning,
+  push: { x: number; z: number },
+  events: GameEvent[],
+) {
+  if (h.invuln > 0 || h.downed > 0) return;
+  if (h.crystals > 0) {
+    events.push({ type: "hit", hero: id, lost: h.crystals });
+    scatter(game, h.mover.pos, h.crystals);
+    h.crystals = 0;
+    h.invuln = t.hazards.invulnTime;
+    h.mover = {
+      ...h.mover,
+      vel: { x: push.x * t.hazards.knockback, y: t.hazards.knockbackUp, z: push.z * t.hazards.knockback },
+      grounded: false,
+      rolling: false,
+      spinCharge: -1,
+      jumpCuttable: false,
+    };
+  } else {
+    h.downed = t.hazards.downedTime;
+    h.mover = { ...h.mover, vel: { x: 0, y: 0, z: 0 }, rolling: false, spinCharge: -1 };
+    events.push({ type: "downed", hero: id });
+  }
+}
 
 /** Capsule centre for a hero standing with its feet at `feet`. */
 export function centerAt(feet: Vec3, t: Tuning): Vec3 {
@@ -103,6 +140,7 @@ export function createGame(
     props: createProps(level),
     projectiles: [],
     nextProjectileId: 1,
+    bolts: [],
   };
   playerIds.forEach((id, i) => {
     addHero(world, game, id, i, heroIds[i] ?? heroForSlot(i));
@@ -253,6 +291,7 @@ export function stepGame(
     if (h.mover.pounded) {
       events.push({ type: "pound", hero: id });
       events.push(...breakCratesNear(world, game.props, f, t.tricks.poundRadius, id));
+      events.push(...pressPlates(world, game.props, f, t.capsule.radius, id));
       for (const otherId of Object.keys(game.heroes).sort()) {
         const o = game.heroes[otherId];
         if (!o || otherId === id || o.downed > 0 || !o.mover.grounded) continue;
@@ -316,28 +355,16 @@ export function stepGame(
     if (h.invuln === 0) {
       const spike = world.objects.find((o): o is Spikes => o.kind === "spikes" && onSpikes(f, o));
       if (spike) {
-        if (h.crystals > 0) {
-          events.push({ type: "hit", hero: id, lost: h.crystals });
-          scatter(game, h.mover.pos, h.crystals);
-          h.crystals = 0;
-          h.invuln = t.hazards.invulnTime;
-          // Knock back away from where the hero came from.
-          const sp = Math.hypot(h.mover.vel.x, h.mover.vel.z);
-          const bx = sp > 0.1 ? -h.mover.vel.x / sp : 0;
-          const bz = sp > 0.1 ? -h.mover.vel.z / sp : -1;
-          h.mover = {
-            ...h.mover,
-            vel: { x: bx * t.hazards.knockback, y: t.hazards.knockbackUp, z: bz * t.hazards.knockback },
-            grounded: false,
-            rolling: false,
-            spinCharge: -1,
-            jumpCuttable: false,
-          };
-        } else {
-          h.downed = t.hazards.downedTime;
-          h.mover = { ...h.mover, vel: { x: 0, y: 0, z: 0 }, rolling: false, spinCharge: -1 };
-          events.push({ type: "downed", hero: id });
-        }
+        // Knock back away from where the hero came from.
+        const sp = Math.hypot(h.mover.vel.x, h.mover.vel.z);
+        hurtHero(
+          game,
+          id,
+          h,
+          t,
+          sp > 0.1 ? { x: -h.mover.vel.x / sp, z: -h.mover.vel.z / sp } : { x: 0, z: -1 },
+          events,
+        );
       }
     }
   }
@@ -372,7 +399,31 @@ export function stepGame(
         },
       ];
     });
-  events.push(...stepCombat(world, game, fighters, inputs, dt));
+  const combat = stepCombat(world, game, fighters, inputs, dt);
+  events.push(...combat);
+  for (const e of combat) {
+    if (e.type === "boltHit") {
+      const h = game.heroes[e.hero];
+      if (h) hurtHero(game, e.hero, h, heroTuning(h.hero), e.dir, events);
+    } else if (e.type === "whipPull") {
+      // Emi's whip yanks a teammate towards her (with a hop so they clear small gaps).
+      const h = game.heroes[e.hero];
+      const by = game.heroes[e.by];
+      if (h && by) {
+        const dx = by.mover.pos.x - h.mover.pos.x;
+        const dz = by.mover.pos.z - h.mover.pos.z;
+        const d = Math.hypot(dx, dz) || 1;
+        const k = tuning.keys;
+        h.mover = {
+          ...h.mover,
+          vel: { x: (dx / d) * k.pullSpeed, y: k.pullUp, z: (dz / d) * k.pullSpeed },
+          grounded: false,
+          coyote: 0,
+          rolling: false,
+        };
+      }
+    }
+  }
 
   // Thrown crystals: simple ballistic flight with bouncy landings.
   for (const c of game.scattered) {

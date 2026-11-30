@@ -35,7 +35,17 @@ export interface MoveResult {
 export const PROP_SIZE: Record<Prop["kind"], Vec3> = {
   crate: { x: 1, y: 1, z: 1 },
   dummy: { x: 0.6, y: 1.8, z: 0.6 },
+  cracked: { x: 3, y: 5, z: 0.6 },
+  gate: { x: 3, y: 5, z: 0.4 },
+  plate: { x: 1.6, y: 0.15, z: 1.6 },
+  lever: { x: 0.4, y: 1.3, z: 0.4 },
+  totem: { x: 0.9, y: 1.6, z: 0.9 },
 };
+
+/** Props you walk over rather than into. */
+export function propIsSolid(kind: Prop["kind"]): boolean {
+  return kind !== "plate";
+}
 
 export interface CapsuleSize {
   halfHeight: number;
@@ -52,6 +62,7 @@ export class PhysicsWorld {
   /** Dummies and crates, by index in `level.props`; a broken crate's collider is removed. */
   readonly props: readonly Prop[];
   private propColliders = new Map<number, RAPIER.Collider>();
+  private boxes = new Map<number, RAPIER.Collider>();
 
   constructor(level: Level) {
     this.objects = level.objects ?? [];
@@ -66,6 +77,7 @@ export class PhysicsWorld {
     }
     this.props = level.props ?? [];
     this.props.forEach((p, i) => {
+      if (!propIsSolid(p.kind)) return;
       const size = PROP_SIZE[p.kind];
       const q = quatFromEulerDeg(0, p.yaw ?? 0, 0);
       const desc = RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2)
@@ -141,6 +153,36 @@ export class PhysicsWorld {
     this.propColliders.delete(index);
     // Rebuild the query structure so rays and moves stop seeing it (no bodies: nothing moves).
     this.world.step();
+  }
+
+  /**
+   * Extra solid boxes that come and go during play (Erl's stuck spear as a platform).
+   * `key` is the caller's id; adding an existing key replaces it.
+   */
+  addBox(key: number, center: Vec3, size: Vec3, yawDeg = 0) {
+    this.removeBox(key, false);
+    const desc = RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2)
+      .setTranslation(center.x, center.y, center.z)
+      .setRotation(quatFromEulerDeg(0, yawDeg, 0))
+      .setCollisionGroups(LEVEL_GROUPS);
+    this.boxes.set(key, this.world.createCollider(desc));
+    this.world.step();
+  }
+
+  removeBox(key: number, refresh = true) {
+    const col = this.boxes.get(key);
+    if (!col) return;
+    this.world.removeCollider(col, false);
+    this.boxes.delete(key);
+    if (refresh) this.world.step();
+  }
+
+  hasBox(key: number): boolean {
+    return this.boxes.has(key);
+  }
+
+  boxKeys(): number[] {
+    return [...this.boxes.keys()];
   }
 
   hasProp(index: number): boolean {

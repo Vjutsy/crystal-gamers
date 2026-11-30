@@ -42,9 +42,11 @@ export interface Snapshot {
   scattered: { id: number; pos: Vec3 }[];
   checkpoint: Vec3;
   /** Dummies and crates, same order as the level's props. */
-  props: { broken: boolean; flash: number }[];
+  props: { broken: boolean; flash: number; on: boolean }[];
   /** Thrown weapons. */
-  projectiles: { id: number; pos: Vec3; hero: HeroId; owner: string; phase: string }[];
+  projectiles: { id: number; pos: Vec3; hero: HeroId; owner: string; phase: string; yaw: number }[];
+  /** Totem bolts. */
+  bolts: { id: number; pos: Vec3; reflected: boolean }[];
 }
 
 export interface Net {
@@ -111,7 +113,7 @@ function toSnapshot(state: any): Snapshot {
   const props: Snapshot["props"] = [];
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
   state.props?.forEach((p: any) => {
-    props.push({ broken: p.broken, flash: p.flash });
+    props.push({ broken: p.broken, flash: p.flash, on: p.on ?? false });
   });
   const projectiles: Snapshot["projectiles"] = [];
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
@@ -122,12 +124,19 @@ function toSnapshot(state: any): Snapshot {
       hero: isHeroId(p.hero) ? p.hero : "rubfir",
       owner: p.owner,
       phase: p.phase,
+      yaw: p.yaw ?? 0,
     });
+  });
+  const bolts: Snapshot["bolts"] = [];
+  // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+  state.bolts?.forEach((b: any, id: string) => {
+    bolts.push({ id: Number(id), pos: { x: b.x, y: b.y, z: b.z }, reflected: b.reflected });
   });
   return {
     tick: state.tick,
     props,
     projectiles,
+    bolts,
     players,
     taken: [...(state.taken ?? [])],
     scattered,

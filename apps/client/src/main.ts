@@ -6,32 +6,21 @@ import { Engine } from "@babylonjs/core/Engines/engine";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
-import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
-import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder";
 import { CreatePolyhedron } from "@babylonjs/core/Meshes/Builders/polyhedronBuilder";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
-import {
-  type HeroId,
-  heroes,
-  initPhysics,
-  isHeroId,
-  PhysicsWorld,
-  PROP_SIZE,
-  SIM_DT,
-  testLevel,
-} from "@cg/shared";
+import { type HeroId, heroes, initPhysics, isHeroId, PhysicsWorld, SIM_DT, testLevel } from "@cg/shared";
 import { maybeShowDebugPanel } from "./debug-panel.ts";
 import { HeroView, heroFeet } from "./hero-view.ts";
 import { tr } from "./i18n.ts";
 import { bindKeyboard, bindMouse, readInput, setAim } from "./input.ts";
 import { buildCheckpoints, buildLevel, makeMaterial } from "./level-view.ts";
 import { inviteLink, runLobby } from "./lobby.ts";
+import { PropView } from "./prop-view.ts";
 import { NetSession, type Session, SoloSession } from "./session.ts";
 import { ThrownWeapon } from "./weapon-view.ts";
 
@@ -95,27 +84,13 @@ const crystalMeshes = new Map<number, Mesh>();
 const scatteredMeshes = new Map<number, Mesh>();
 
 // --- Training props (SPEC-0003): dummies and crates ------------------------------------
-const crateMat = makeMaterial(scene, "crate", "#8a5a2b");
-const dummyMat = makeMaterial(scene, "dummy", "#c9b27a");
-const propMeshes: Mesh[] = (level.props ?? []).map((p, i) => {
-  const size = PROP_SIZE[p.kind];
-  let m: Mesh;
-  if (p.kind === "crate") {
-    m = CreateBox(`crate${i}`, { width: size.x, height: size.y, depth: size.z }, scene);
-    m.material = crateMat.clone(`crate${i}`);
-  } else {
-    m = CreateCylinder(`dummy${i}`, { diameter: size.x, height: size.y, tessellation: 12 }, scene);
-    m.material = dummyMat.clone(`dummy${i}`);
-    const head = CreateSphere(`dummyHead${i}`, { diameter: 0.55, segments: 8 }, scene);
-    head.parent = m;
-    head.position.y = size.y / 2 + 0.2;
-    head.material = m.material;
-  }
-  m.position.set(p.pos.x, p.pos.y + size.y / 2, p.pos.z);
-  m.rotation.y = ((p.yaw ?? 0) * Math.PI) / 180;
-  shadows.addShadowCaster(m, true);
-  return m;
-});
+const propViews = (level.props ?? []).map((p, i) => new PropView(scene, shadows, p, i));
+/** Totem bolts, by id. */
+const boltMeshes = new Map<number, Mesh>();
+const boltMat = makeMaterial(scene, "bolt", "#ffb347");
+boltMat.emissiveColor.set(0.9, 0.5, 0.1);
+const reflectedMat = makeMaterial(scene, "boltBack", "#7fe0ff");
+reflectedMat.emissiveColor.set(0.3, 0.8, 1);
 /** Thrown weapons in flight, by id. */
 const thrownViews = new Map<number, ThrownWeapon>();
 const thrownMat = makeMaterial(scene, "thrown", "#b8b3a8");
@@ -304,14 +279,25 @@ async function start() {
     // Aim for the next ticks; props and thrown weapons.
     aimAt(f.me.pos);
     f.props.forEach((p, i) => {
-      const m = propMeshes[i];
-      if (!m) return;
-      m.setEnabled(!p.broken);
-      const mat = m.material as StandardMaterial;
-      const k = Math.min(1, p.flash / 0.25);
-      mat.emissiveColor.set(k * 0.9, k * 0.9, k * 0.8);
-      m.scaling.set(1 + k * 0.08, 1 - k * 0.06, 1 + k * 0.08);
+      propViews[i]?.update(p);
     });
+    const liveBolts = new Set<number>();
+    for (const b of f.bolts) {
+      liveBolts.add(b.id);
+      let m = boltMeshes.get(b.id);
+      if (!m) {
+        m = CreateSphere(`bolt${b.id}`, { diameter: 0.45, segments: 6 }, scene);
+        boltMeshes.set(b.id, m);
+      }
+      m.material = b.reflected ? reflectedMat : boltMat;
+      m.position.set(b.pos.x, b.pos.y, b.pos.z);
+    }
+    for (const [id, m] of boltMeshes) {
+      if (!liveBolts.has(id)) {
+        m.dispose();
+        boltMeshes.delete(id);
+      }
+    }
     const thrown = new Set<number>();
     for (const p of f.projectiles) {
       thrown.add(p.id);

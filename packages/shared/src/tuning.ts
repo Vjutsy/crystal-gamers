@@ -82,6 +82,29 @@ export const tuning = {
     dashSpeed: 16,
     dashTime: 0.2,
   },
+  /** Level keys (SPEC-0003 step 4). */
+  keys: {
+    /** Damage a blow needs to break a cracked wall (Rubfir hits for 3, everyone else less) */
+    crackedPower: 3,
+    /** s between totem shots */
+    totemPeriod: 1.4,
+    /** m/s of a bolt, and how long it flies, s */
+    boltSpeed: 8,
+    boltLife: 4,
+    /** m, bolt hit radius */
+    boltRadius: 0.3,
+    /** m in front of Nevetes where his shield turns bolts back */
+    shieldReach: 1.5,
+    /** m/s of a reflected bolt */
+    reflectSpeed: 14,
+    /** Emi's whip: speed a hooked teammate is pulled towards her, and the hop it gets, m/s */
+    pullSpeed: 15,
+    pullUp: 7,
+    /** Erl's stuck spear becomes a platform this long (along the throw), wide and thick, m */
+    spearLength: 1.3,
+    spearWidth: 0.35,
+    spearThick: 0.15,
+  },
   objects: {
     /** Horizontal reach of a spring, m (added to the capsule radius) */
     springRadius: 0.45,
