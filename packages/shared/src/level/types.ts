@@ -1,3 +1,4 @@
+import type { HeroId } from "../heroes.ts";
 import type { Vec3 } from "../math.ts";
 
 /** Visual hint only; physics treats every solid the same. */
@@ -101,6 +102,40 @@ export interface Arena {
   gate: { pos: Vec3; size: Vec3; yaw?: number };
 }
 
+/** A place on the route map (SPEC-0005). */
+export interface RouteNode {
+  id: string;
+  /** Feet position: must stand on a solid. */
+  pos: Vec3;
+  kind?: "start" | "checkpoint" | "arena";
+}
+
+/** A jump on the way: `up` m higher (negative: lower), `across` m of gap edge to edge. */
+export interface RouteJump {
+  up: number;
+  across: number;
+}
+
+/** A way between two places. Without `needs` it is open to every hero. */
+export interface RouteLink {
+  from: string;
+  to: string;
+  /** The hero whose key opens it (cracked wall, totem, spear ledge, lever…). */
+  needs?: HeroId;
+  /** Plain jumps on the way (checked against the weakest jumper when open to all). */
+  jumps?: RouteJump[];
+  /** Only from → to (a drop you can't climb back). */
+  oneWay?: boolean;
+  /** Path length, m, when it is much longer than the straight line. */
+  length?: number;
+}
+
+/** The level as a map of places and ways, for the validator. */
+export interface Route {
+  nodes: RouteNode[];
+  links: RouteLink[];
+}
+
 export interface Level {
   name: string;
   spawn: Vec3;
@@ -114,4 +149,6 @@ export interface Level {
   enemies?: EnemySpawn[];
   /** Boss arena, if the level has a boss. */
   arena?: Arena;
+  /** Route map for the validator (SPEC-0005). */
+  route?: Route;
 }
