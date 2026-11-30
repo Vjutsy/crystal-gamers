@@ -92,6 +92,15 @@ export interface EnemySpawn {
   yaw?: number;
 }
 
+/** The boss arena (SPEC-0004): a round floor; the gate closes once every hero is inside. */
+export interface Arena {
+  /** Centre of the floor (its top surface). */
+  center: Vec3;
+  radius: number;
+  /** The box that shuts the way out during the fight. */
+  gate: { pos: Vec3; size: Vec3; yaw?: number };
+}
+
 export interface Level {
   name: string;
   spawn: Vec3;
@@ -103,4 +112,6 @@ export interface Level {
   crystals?: Vec3[];
   /** Enemies placed in the level. */
   enemies?: EnemySpawn[];
+  /** Boss arena, if the level has a boss. */
+  arena?: Arena;
 }

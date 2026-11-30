@@ -1,11 +1,23 @@
 import type { Crystal } from "../crystals.ts";
 import { HERO_IDS, type HeroId, heroTuning, standHeight } from "../heroes.ts";
 import { type InputFrame, NO_INPUT } from "../input.ts";
-import type { Checkpoint, Level, Spikes } from "../level/types.ts";
+import type { Arena, Checkpoint, Level, Spikes } from "../level/types.ts";
 import type { Vec3 } from "../math.ts";
 import { createMover, type MoverState, stepMover } from "../movement/mover.ts";
 import type { PhysicsWorld } from "../physics/world.ts";
 import { type Tuning, tuning } from "../tuning.ts";
+import {
+  ARENA_GATE_KEY,
+  BOSS_KEY,
+  type BossEvent,
+  type BossState,
+  type BossWorld,
+  bossTarget,
+  createBoss,
+  hitBoss,
+  resetBoss,
+  stepBoss,
+} from "./boss.ts";
 import {
   type Bolt,
   breakCratesNear,
@@ -28,6 +40,7 @@ import {
   type RunnerState,
   runnerCenter,
   runnerTargets,
+  spawnRunner,
   stepRunners,
 } from "./enemies.ts";
 
@@ -84,6 +97,9 @@ export interface GameState {
   nextEnemyId: number;
   /** Feet spots of the level's enemies (where they come back). */
   enemySpawns: Vec3[];
+  /** The Raven Sorcerer and its arena, if the level has them. */
+  boss: BossState | null;
+  arena: Arena | null;
 }
 
 export type GameEvent =
@@ -97,7 +113,8 @@ export type GameEvent =
   | { type: "pound"; hero: string }
   | { type: "stomp"; hero: string }
   | CombatEvent
-  | EnemyEvent;
+  | EnemyEvent
+  | BossEvent;
 
 /**
  * A hazard touched the hero: crystals fly out and the hero is knocked back along `push`,
@@ -166,6 +183,8 @@ export function createGame(
       return { enemies: runners, nextEnemyId: nextId };
     })(),
     enemySpawns: (level.enemies ?? []).map((e) => ({ ...e.pos })),
+    boss: level.arena ? createBoss(level.arena) : null,
+    arena: level.arena ?? null,
   };
   playerIds.forEach((id, i) => {
     addHero(world, game, id, i, heroIds[i] ?? heroForSlot(i));
@@ -320,6 +339,9 @@ export function stepGame(
       for (const r of game.enemies) {
         if (r.alive && near(runnerCenter(r), f, t.tricks.poundRadius)) killRunner(r, id, events);
       }
+      if (game.boss && near(game.boss.pos, f, t.tricks.poundRadius + tuning.boss.halfHeight)) {
+        hitBoss(game.boss, { by: id, hero: h.hero, power: 0, via: "pound" }, events);
+      }
       for (const otherId of Object.keys(game.heroes).sort()) {
         const o = game.heroes[otherId];
         if (!o || otherId === id || o.downed > 0 || !o.mover.grounded) continue;
@@ -401,6 +423,12 @@ export function stepGame(
   const ids = Object.keys(game.heroes).sort();
   const team = ids.map((id) => game.heroes[id]).filter((h): h is HeroState => h !== undefined);
   if (team.length > 0 && team.every((h) => h.downed > 0) && team.every((h) => h.downed <= DOWN_FLOOR)) {
+    // A wipe in the boss fight starts it over.
+    const b = game.boss;
+    if (b && game.arena && b.mode !== "waiting" && b.mode !== "dead") {
+      resetBoss(b, { arena: game.arena, gate: (c) => setGate(world, game, c), events });
+      game.enemies = game.enemies.filter((r) => r.spawn !== null);
+    }
     team.forEach((h, i) => {
       h.downed = 0;
       h.invuln = tuning.hazards.invulnTime;
@@ -437,10 +465,16 @@ export function stepGame(
       ];
     });
   game.targets = runnerTargets(game.enemies);
+  const bt = game.boss && bossTarget(game.boss);
+  if (bt) game.targets.push(bt);
   const combat = stepCombat(world, game, fighters, inputs, dt);
   events.push(...combat);
   for (const e of combat) {
     if (e.type === "targetHit") {
+      if (e.target === BOSS_KEY && game.boss) {
+        const hero = game.heroes[e.by]?.hero ?? "";
+        hitBoss(game.boss, { by: e.by, hero, power: e.power, via: e.via }, events);
+      }
       // Any weapon hit drops a runner.
       const r = game.enemies.find((x) => x.id === e.target);
       if (r) killRunner(r, e.by, events);
@@ -467,6 +501,8 @@ export function stepGame(
     }
   }
 
+  if (game.boss && game.arena) stepBoss(game.boss, bossWorld(world, game, game.arena, events), dt);
+
   // Thrown crystals: simple ballistic flight with bouncy landings.
   for (const c of game.scattered) {
     c.age += dt;
@@ -489,6 +525,57 @@ export function stepGame(
 }
 
 const NO_MOVE: InputFrame = { ...NO_INPUT };
+
+/** Opens or shuts the arena gate. */
+function setGate(world: PhysicsWorld, game: GameState, closed: boolean) {
+  const g = game.arena?.gate;
+  if (!g) return;
+  if (closed) world.addBox(ARENA_GATE_KEY, g.pos, g.size, g.yaw ?? 0);
+  else world.removeBox(ARENA_GATE_KEY);
+}
+
+/** The game as the boss sees it this tick. */
+function bossWorld(world: PhysicsWorld, game: GameState, arena: Arena, events: GameEvent[]): BossWorld {
+  const ids = Object.keys(game.heroes).sort();
+  return {
+    arena,
+    heroes: ids.flatMap((id) => {
+      const h = game.heroes[id];
+      if (!h) return [];
+      const f = feet(h.mover.pos, heroTuning(h.hero));
+      return [{ id, hero: h.hero, center: h.mover.pos, feet: f, downed: h.downed > 0 }];
+    }),
+    get bolts() {
+      return game.bolts;
+    },
+    set bolts(b) {
+      game.bolts = b;
+    },
+    nextId: () => game.nextProjectileId++,
+    summon: (at) => {
+      // Called-in runners go straight for the nearest standing hero.
+      let best = Number.POSITIVE_INFINITY;
+      let chasing: string | null = null;
+      for (const id of ids) {
+        const h = game.heroes[id];
+        if (!h || h.downed > 0) continue;
+        const d = Math.hypot(h.mover.pos.x - at.x, h.mover.pos.z - at.z);
+        if (d < best) {
+          best = d;
+          chasing = id;
+        }
+      }
+      game.enemies.push({ ...spawnRunner(game.nextEnemyId++, null, at), chasing });
+    },
+    summoned: () => game.enemies.filter((r) => r.spawn === null && r.alive).length,
+    hurt: (id, push) => {
+      const h = game.heroes[id];
+      if (h) hurtHero(game, id, h, heroTuning(h.hero), push, events);
+    },
+    gate: (closed) => setGate(world, game, closed),
+    events,
+  };
+}
 
 /** Runners touching heroes (heroes in id order, runners in id order). */
 function runnerContacts(game: GameState, events: GameEvent[]) {
