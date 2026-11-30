@@ -158,6 +158,16 @@ def masonry(rng, colors, rows=4, cols=3):
     return watercolour(rng, base, 90, 0.14)
 
 
+def sea(rng):
+    """Muted sea-green water with long wave strokes (laid along U)."""
+    t = fbm(rng, [140, 50, 10], [0.5, 0.35, 0.15])
+    base = palette(t, ["#3e5f66", "#4c7177", "#5d8385", "#6f9290"])
+    crests = streaks(rng, 40, 1.5)
+    s = np.clip((crests - 0.68) * 5, 0, 1)
+    base = base * (1 - 0.35 * s[..., None]) + hex_rgb("#c9d8cf") * 0.35 * s[..., None]
+    return watercolour(rng, base, 120, 0.12)
+
+
 def main():
     rng = np.random.default_rng(20261201)
     save("rock", rock(rng))
@@ -168,6 +178,7 @@ def main():
     save("block", masonry(rng, ["#7b7064", "#8d8170", "#a1937e", "#b3a48c"]))
     save("step", masonry(rng, ["#6c6862", "#7d786f", "#8f897d", "#a09a8c"], rows=2, cols=2))
     save("ramp", masonry(rng, ["#76685a", "#887866", "#9a8a74", "#ab9a82"], rows=3, cols=2))
+    save("sea", sea(rng))
 
 
 if __name__ == "__main__":
