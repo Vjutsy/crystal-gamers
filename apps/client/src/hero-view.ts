@@ -1,5 +1,6 @@
 import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import { CreateCapsule } from "@babylonjs/core/Meshes/Builders/capsuleBuilder";
@@ -7,6 +8,7 @@ import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { type HeroId, heroes, standHeight, tuning, type Vec3 } from "@cg/shared";
+import { type BodyMats, buildBodyParts } from "./hero-body.ts";
 import { makeMaterial } from "./level-view.ts";
 import { HeldWeapon } from "./weapon-view.ts";
 
@@ -34,6 +36,9 @@ export interface HeroLook {
   weaponOut?: boolean;
 }
 
+/** Rendering group of a hero's extra parts (after group 1, the silhouette). */
+export const HERO_PARTS_GROUP = 2;
+
 const labelLayer = document.getElementById("labels") as HTMLElement;
 
 /** A hero capsule with its pose effects and an optional nickname above the head. */
@@ -45,6 +50,10 @@ export class HeroView {
   private readonly radius: number;
   private wasPounding = false;
   private readonly weapon: HeldWeapon;
+  private readonly parts: Mesh[];
+  private readonly bodyMats: BodyMats;
+  /** Last facing (yaw, radians): kept while there is no aim. */
+  private yaw = 0;
   /** Shock ring of a slam landing (Rubfir): grows and fades. */
   private shock: { mesh: Mesh; born: number } | null = null;
 
@@ -60,8 +69,21 @@ export class HeroView {
     this.mat = makeMaterial(scene, `hero-${hero}`, def.color);
     this.mesh.material = this.mat;
     shadows.addShadowCaster(this.mesh);
+    const trimHex = Color3.FromHexString(def.color).scale(0.55).toHexString();
+    this.bodyMats = {
+      trim: makeMaterial(scene, `trim-${hero}`, trimHex),
+      eyeWhite: makeMaterial(scene, "eye-white", "#f2efe6"),
+      pupil: makeMaterial(scene, "pupil", "#1c1a1f"),
+    };
+    this.parts = buildBodyParts(scene, hero, this.mesh, this.height, this.radius, this.bodyMats);
+    for (const p of this.parts) shadows.addShadowCaster(p);
     const weaponMat = makeMaterial(scene, `weapon-${hero}`, "#b8b3a8");
     this.weapon = new HeldWeapon(scene, hero, weaponMat, this.radius);
+    // Drawn after the see-through silhouette, so a hero's own hat or shield never counts as
+    // something hiding the hero (they still hide behind walls: depth is kept, see main.ts).
+    for (const m of [...this.parts, ...this.weapon.root.getChildMeshes()]) {
+      m.renderingGroupId = HERO_PARTS_GROUP;
+    }
   }
 
   setName(name: string | null) {
@@ -83,7 +105,8 @@ export class HeroView {
     const { pos } = look;
     const m = this.mesh;
     m.position.set(pos.x, pos.y, pos.z);
-    m.rotation.set(0, 0, 0);
+    if (look.aim && (look.aim.x !== 0 || look.aim.z !== 0)) this.yaw = Math.atan2(look.aim.x, look.aim.z);
+    m.rotation.set(0, this.yaw, 0);
     const glow = this.mat.emissiveColor;
     if (look.downed > 0) {
       m.scaling.set(1, 1, 1);
@@ -116,7 +139,17 @@ export class HeroView {
       look.attackT ?? 99,
       look.downed <= 0 && !look.weaponOut && !look.rolling && look.spinCharge < 0,
     );
-    m.visibility = look.invuln > 0 && Math.floor(performance.now() / 90) % 2 === 0 ? 0.25 : 1;
+    this.setVisibility(look.invuln > 0 && Math.floor(performance.now() / 90) % 2 === 0 ? 0.25 : 1);
+  }
+
+  /** Fades the whole hero (body and its parts). */
+  setVisibility(v: number) {
+    this.mesh.visibility = v;
+    for (const p of this.parts) p.visibility = v;
+  }
+
+  get visibility(): number {
+    return this.mesh.visibility;
   }
 
   /** A ring that spreads from where a slam lands (as far as the shock reaches). */
@@ -160,7 +193,11 @@ export class HeroView {
     this.setName(null);
     this.shock?.mesh.dispose();
     this.weapon.dispose();
+    for (const p of this.parts) p.dispose();
     this.mesh.dispose();
     this.mat.dispose();
+    this.bodyMats.trim.dispose();
+    this.bodyMats.eyeWhite.dispose();
+    this.bodyMats.pupil.dispose();
   }
 }

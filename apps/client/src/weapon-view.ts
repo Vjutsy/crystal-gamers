@@ -61,7 +61,8 @@ export class HeldWeapon {
     const m = this.mesh;
     m.position.set(r + 0.15, 0, 0.25);
     if (this.hero === "erl") m.position.set(r + 0.1, 0.1, 0.6);
-    if (this.hero === "nevetes") m.position.set(0, 0, r + 0.1);
+    // Shield held off to one side and low, so the small body and its eyes still show.
+    if (this.hero === "nevetes") m.position.set(r * 0.75, -0.12, r + 0.12);
   }
 
   /** `t` = seconds since the swing started (big = idle). */
