@@ -83,6 +83,15 @@ export interface Prop {
   opens?: string;
 }
 
+/** Where an enemy stands at the start (and comes back to after a while, SPEC-0004). */
+export interface EnemySpawn {
+  kind: "runner";
+  /** Feet position on the ground. */
+  pos: Vec3;
+  /** Facing while idle, degrees around Y. */
+  yaw?: number;
+}
+
 export interface Level {
   name: string;
   spawn: Vec3;
@@ -92,4 +101,6 @@ export interface Level {
   props?: Prop[];
   /** Crystal pickups (centre positions). */
   crystals?: Vec3[];
+  /** Enemies placed in the level. */
+  enemies?: EnemySpawn[];
 }

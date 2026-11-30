@@ -17,8 +17,19 @@ import {
   type PropState,
   pressPlates,
   stepCombat,
+  type Target,
   type WeaponState,
 } from "./combat.ts";
+import {
+  createRunners,
+  type EnemyEvent,
+  killRunner,
+  type Prey,
+  type RunnerState,
+  runnerCenter,
+  runnerTargets,
+  stepRunners,
+} from "./enemies.ts";
 
 /** One player's hero: movement plus everything the game rules track about it. */
 export interface HeroState {
@@ -66,6 +77,13 @@ export interface GameState {
   /** Totem shots. */
   bolts: Bolt[];
   nextProjectileId: number;
+  /** Weapon targets of this tick (rebuilt from the enemies every tick). */
+  targets?: Target[];
+  /** Runners (SPEC-0004). */
+  enemies: RunnerState[];
+  nextEnemyId: number;
+  /** Feet spots of the level's enemies (where they come back). */
+  enemySpawns: Vec3[];
 }
 
 export type GameEvent =
@@ -77,7 +95,9 @@ export type GameEvent =
   | { type: "pulled"; hero: string }
   | { type: "checkpoint"; hero: string }
   | { type: "pound"; hero: string }
-  | CombatEvent;
+  | { type: "stomp"; hero: string }
+  | CombatEvent
+  | EnemyEvent;
 
 /**
  * A hazard touched the hero: crystals fly out and the hero is knocked back along `push`,
@@ -141,6 +161,11 @@ export function createGame(
     projectiles: [],
     nextProjectileId: 1,
     bolts: [],
+    ...(() => {
+      const { runners, nextId } = createRunners(level);
+      return { enemies: runners, nextEnemyId: nextId };
+    })(),
+    enemySpawns: (level.enemies ?? []).map((e) => ({ ...e.pos })),
   };
   playerIds.forEach((id, i) => {
     addHero(world, game, id, i, heroIds[i] ?? heroForSlot(i));
@@ -292,6 +317,9 @@ export function stepGame(
       events.push({ type: "pound", hero: id });
       events.push(...breakCratesNear(world, game.props, f, t.tricks.poundRadius, id));
       events.push(...pressPlates(world, game.props, f, t.capsule.radius, id));
+      for (const r of game.enemies) {
+        if (r.alive && near(runnerCenter(r), f, t.tricks.poundRadius)) killRunner(r, id, events);
+      }
       for (const otherId of Object.keys(game.heroes).sort()) {
         const o = game.heroes[otherId];
         if (!o || otherId === id || o.downed > 0 || !o.mover.grounded) continue;
@@ -381,6 +409,15 @@ export function stepGame(
     });
   }
 
+  // Runners move after the heroes, then touch them: a stomp from above or a spin dash
+  // kills the runner, any other touch hurts the hero (like spikes).
+  const prey: Prey[] = ids.flatMap((id) => {
+    const h = game.heroes[id];
+    return h ? [{ id, feet: feet(h.mover.pos, heroTuning(h.hero)), downed: h.downed > 0 }] : [];
+  });
+  game.enemies = stepRunners(world, game.enemies, prey, game.enemySpawns, dt, events);
+  runnerContacts(game, events);
+
   // Weapons: swings, throws and flying weapons (after movement, so they start from where heroes are now).
   const fighters: Fighter[] = Object.keys(game.heroes)
     .sort()
@@ -399,10 +436,15 @@ export function stepGame(
         },
       ];
     });
+  game.targets = runnerTargets(game.enemies);
   const combat = stepCombat(world, game, fighters, inputs, dt);
   events.push(...combat);
   for (const e of combat) {
-    if (e.type === "boltHit") {
+    if (e.type === "targetHit") {
+      // Any weapon hit drops a runner.
+      const r = game.enemies.find((x) => x.id === e.target);
+      if (r) killRunner(r, e.by, events);
+    } else if (e.type === "boltHit") {
       const h = game.heroes[e.hero];
       if (h) hurtHero(game, e.hero, h, heroTuning(h.hero), e.dir, events);
     } else if (e.type === "whipPull") {
@@ -447,3 +489,33 @@ export function stepGame(
 }
 
 const NO_MOVE: InputFrame = { ...NO_INPUT };
+
+/** Runners touching heroes (heroes in id order, runners in id order). */
+function runnerContacts(game: GameState, events: GameEvent[]) {
+  const k = tuning.enemies.runner;
+  for (const id of Object.keys(game.heroes).sort()) {
+    const h = game.heroes[id];
+    if (!h || h.downed > 0) continue;
+    const t = heroTuning(h.hero);
+    const f = feet(h.mover.pos, t);
+    for (const r of game.enemies) {
+      if (!r.alive) continue;
+      const horiz = Math.hypot(f.x - r.pos.x, f.z - r.pos.z);
+      if (horiz > t.capsule.radius + k.radius) continue;
+      if (f.y > r.pos.y + k.height + 0.1 || f.y + 2 * standHeight(t) < r.pos.y) continue;
+      if (h.mover.rolling) {
+        killRunner(r, id, events);
+      } else if (h.mover.vel.y < 0 && f.y > r.pos.y + k.height * 0.5) {
+        // Landed on it from above: it's down, the hero bounces.
+        killRunner(r, id, events);
+        h.mover = { ...h.mover, vel: { ...h.mover.vel, y: k.stompBounce }, grounded: false, coyote: 0 };
+        events.push({ type: "stomp", hero: id });
+      } else if (h.invuln === 0) {
+        const dx = f.x - r.pos.x;
+        const dz = f.z - r.pos.z;
+        const d = Math.hypot(dx, dz) || 1;
+        hurtHero(game, id, h, t, { x: dx / d, z: dz / d }, events);
+      }
+    }
+  }
+}
