@@ -77,6 +77,39 @@ export class LevelBuilder {
     return this;
   }
 
+  /**
+   * A round walled arena on a floor at height `top` (SPEC-0004/0005), with its way in facing
+   * `doorDeg` (0 = up the screen, 180 = down). Returns the arena for the level's `arena`.
+   */
+  arena(center: Vec3, radius: number, doorDeg: number, segments = 20): Arena {
+    const wallR = radius + 0.8;
+    const half = wallR + 1.2;
+    this.ground(center.x - half, center.x + half, center.z - half, center.z + half, center.y);
+    const chord = 2 * wallR * Math.sin(Math.PI / segments) + 0.35;
+    for (let i = 0; i < segments; i++) {
+      const deg = (i * 360) / segments;
+      const off = Math.abs(((deg - doorDeg + 540) % 360) - 180);
+      if (off < 1) continue;
+      const a = (deg * Math.PI) / 180;
+      this.solids.push({
+        pos: { x: center.x + Math.sin(a) * wallR, y: center.y + 2, z: center.z + Math.cos(a) * wallR },
+        size: { x: chord, y: 4, z: 0.6 },
+        rot: [0, deg, 0],
+        style: "rock",
+      });
+    }
+    const d = (doorDeg * Math.PI) / 180;
+    return {
+      center,
+      radius,
+      gate: {
+        pos: { x: center.x + Math.sin(d) * wallR, y: center.y + 2, z: center.z + Math.cos(d) * wallR },
+        size: { x: chord, y: 4, z: 0.6 },
+        yaw: doorDeg,
+      },
+    };
+  }
+
   object(o: LevelObject) {
     this.objects.push(o);
     return this;

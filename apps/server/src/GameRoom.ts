@@ -96,6 +96,16 @@ export class GameRoom extends Room<{ state: GameState }> {
       seat.queue.push(m);
       if (seat.queue.length > MAX_QUEUED_INPUTS) seat.queue.shift();
     });
+    // "Play again" after the level is finished: a fresh level, same players and heroes.
+    this.onMessage("restart", () => {
+      if (this.game.finished === null) return;
+      this.world = new PhysicsWorld(this.level);
+      this.game = createGame(this.world, this.level, []);
+      for (const [id, p] of this.state.players) {
+        addHero(this.world, this.game, id, p.slot, isHeroId(p.hero) ? p.hero : undefined);
+      }
+      this.state.round += 1;
+    });
     this.setSimulationInterval(() => this.tick(), SIM_DT * 1000);
   }
 
@@ -317,5 +327,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     s.cpX = this.game.checkpoint.x;
     s.cpY = this.game.checkpoint.y;
     s.cpZ = this.game.checkpoint.z;
+    s.time = this.game.time;
+    s.finished = this.game.finished ?? -1;
   }
 }

@@ -10,8 +10,8 @@ export const LEVELS = {
 
 export type LevelId = keyof typeof LEVELS;
 
-/** The level a new room gets when none is asked for. Stays the playground until the cliffs are done. */
-export const DEFAULT_LEVEL: LevelId = "playground";
+/** The level a new room gets when none is asked for (the playground is ?level=playground). */
+export const DEFAULT_LEVEL: LevelId = "cliffs";
 
 export function isLevelId(v: unknown): v is LevelId {
   return typeof v === "string" && Object.hasOwn(LEVELS, v);
