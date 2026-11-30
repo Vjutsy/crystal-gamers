@@ -34,6 +34,15 @@ export interface PlayerSnap {
   attackT: number;
 }
 
+/** One enemy as the client sees it (feet position, facing in radians). */
+export interface EnemySnap {
+  id: number;
+  pos: Vec3;
+  yaw: number;
+  alive: boolean;
+  deadT: number;
+}
+
 /** Plain copy of the server state at one moment (so it can be delayed and buffered). */
 export interface Snapshot {
   tick: number;
@@ -47,6 +56,8 @@ export interface Snapshot {
   projectiles: { id: number; pos: Vec3; hero: HeroId; owner: string; phase: string; yaw: number }[];
   /** Totem bolts. */
   bolts: { id: number; pos: Vec3; reflected: boolean }[];
+  /** Runners (dead ones too, with seconds since they went down). */
+  enemies: EnemySnap[];
 }
 
 export interface Net {
@@ -132,8 +143,20 @@ function toSnapshot(state: any): Snapshot {
   state.bolts?.forEach((b: any, id: string) => {
     bolts.push({ id: Number(id), pos: { x: b.x, y: b.y, z: b.z }, reflected: b.reflected });
   });
+  const enemies: EnemySnap[] = [];
+  // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+  state.enemies?.forEach((e: any, id: string) => {
+    enemies.push({
+      id: Number(id),
+      pos: { x: e.x, y: e.y, z: e.z },
+      yaw: e.yaw,
+      alive: e.alive,
+      deadT: e.deadT,
+    });
+  });
   return {
     tick: state.tick,
+    enemies,
     props,
     projectiles,
     bolts,

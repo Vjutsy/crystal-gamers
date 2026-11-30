@@ -44,6 +44,9 @@ const solids: Solid[] = [
   // A single 0.6 m ledge (too tall to step, needs a jump in step 2).
   { pos: { x: -11, y: 0.3, z: 6 }, size: { x: 3, y: 0.6, z: 3 }, style: "block" },
 
+  // A rock in the runner meadow (1 m: runners can't climb it).
+  { pos: { x: -14, y: 0.5, z: -21 }, size: { x: 3, y: 1, z: 3 }, style: "block" },
+
   // Walls to bump into.
   { pos: { x: 0, y: 1, z: -10 }, size: { x: 8, y: 2, z: 1 }, style: "block" },
 
@@ -121,7 +124,7 @@ const keyProps: Prop[] = [
   { kind: "cracked", pos: { x: -18, y: 0, z: 16.5 } },
   { kind: "gate", id: "plate-gate", pos: { x: -10, y: 0, z: 16.5 } },
   { kind: "plate", opens: "plate-gate", pos: { x: -10, y: 0, z: 13 } },
-  { kind: "totem", pos: { x: -2.25, y: 0, z: 20 }, yaw: 180 },
+  { kind: "totem", pos: { x: -2.25, y: 0, z: 20 } },
   { kind: "gate", id: "lever-gate", pos: { x: 21, y: 0, z: 16.5 } },
   { kind: "lever", opens: "lever-gate", pos: { x: 23, y: 0, z: 11 } },
 ];
@@ -166,6 +169,17 @@ const props: Level["props"] = [
   ...keyProps,
 ];
 
+/**
+ * Runner meadow (SPEC-0004), bottom left of the start: four runners wait in the open.
+ * The jump course (z = -4) and the rock below are places they cannot follow you onto.
+ */
+const enemies: Level["enemies"] = [
+  { kind: "runner", pos: { x: -12, y: 0, z: -15 } },
+  { kind: "runner", pos: { x: -17, y: 0, z: -17 } },
+  { kind: "runner", pos: { x: -8, y: 0, z: -19 } },
+  { kind: "runner", pos: { x: -20, y: 0, z: -12 } },
+];
+
 /** Authored in screen-aligned coordinates (+Z = up the screen), see orientLevel. */
 export const testLevel: Level = orientLevel({
   name: "phase1-playground",
@@ -174,4 +188,5 @@ export const testLevel: Level = orientLevel({
   objects,
   props,
   crystals,
+  enemies,
 });

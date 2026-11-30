@@ -24,6 +24,7 @@ import {
 import { type Client, Room, ServerError } from "@colyseus/core";
 import {
   BoltState,
+  EnemyState,
   GameState,
   PlayerState,
   ProjectileState,
@@ -263,6 +264,24 @@ export class GameRoom extends Room<{ state: GameState }> {
       v.reflected = b.reflected;
     }
     for (const key of [...s.bolts.keys()]) if (!bolts.has(key)) s.bolts.delete(key);
+    const enemies = new Set<string>();
+    for (const r of this.game.enemies) {
+      const key = String(r.id);
+      enemies.add(key);
+      let v = s.enemies.get(key);
+      if (!v) {
+        v = new EnemyState();
+        s.enemies.set(key, v);
+      }
+      v.x = r.pos.x;
+      v.y = r.pos.y;
+      v.z = r.pos.z;
+      v.yaw = r.yaw;
+      v.alive = r.alive;
+      // Past the death puff nothing changes for the client: stop sending the timer.
+      v.deadT = Math.min(r.deadT, 1);
+    }
+    for (const key of [...s.enemies.keys()]) if (!enemies.has(key)) s.enemies.delete(key);
     s.cpX = this.game.checkpoint.x;
     s.cpY = this.game.checkpoint.y;
     s.cpZ = this.game.checkpoint.z;
