@@ -15,7 +15,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
 import { type HeroId, heroes, initPhysics, isHeroId, PhysicsWorld, SIM_DT, testLevel } from "@cg/shared";
 import { maybeShowDebugPanel } from "./debug-panel.ts";
-import { HeroView, heroFeet } from "./hero-view.ts";
+import { HERO_PARTS_GROUP, HeroView, heroFeet } from "./hero-view.ts";
 import { tr } from "./i18n.ts";
 import { bindKeyboard, bindMouse, readInput, setAim } from "./input.ts";
 import { buildCheckpoints, buildLevel, makeMaterial } from "./level-view.ts";
@@ -141,6 +141,7 @@ silhouetteMat.depthFunction = Constants.GREATER;
 silhouetteMat.disableDepthWrite = true;
 // Keep group 0's depth buffer when drawing group 1, otherwise GREATER has nothing to compare with.
 scene.setRenderingAutoClearDepthStencil(1, false, false, false);
+scene.setRenderingAutoClearDepthStencil(HERO_PARTS_GROUP, false, false, false);
 
 /** Our own hero's view; rebuilt when we learn (or change) which hero we are. */
 let localHero: HeroView | null = null;
@@ -235,7 +236,7 @@ async function start() {
         remoteViews.set(o.id, v);
       }
       v.update(o.look);
-      v.mesh.visibility *= o.connected ? 1 : 0.4;
+      v.setVisibility(v.visibility * (o.connected ? 1 : 0.4));
       v.setName(o.connected ? o.name : `${o.name} ${tr.disconnected}`);
       v.placeLabel(canvas);
     }
