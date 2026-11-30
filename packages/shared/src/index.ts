@@ -9,6 +9,7 @@ export * from "./input.ts";
 export * from "./level/orient.ts";
 export * from "./level/test-level.ts";
 export * from "./level/types.ts";
+export * from "./level/validate.ts";
 export * from "./math.ts";
 export * from "./movement/mover.ts";
 export * from "./movement/objects.ts";
