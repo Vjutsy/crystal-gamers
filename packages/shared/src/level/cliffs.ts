@@ -1,5 +1,6 @@
 import { LevelBuilder } from "./builder.ts";
 import { orientLevel } from "./orient.ts";
+import type { LevelLook } from "./types.ts";
 
 /**
  * "Cliffs over the sea" (SPEC-0005): the first real level. Goes up the screen from a beach
@@ -169,4 +170,14 @@ b.runner({ x: 11, y: 5.2, z: 193 })
 const arena = b.arena({ x: 17, y: 5.2, z: 217 }, 9, 180);
 b.node("arena", { x: 17, y: 5.2, z: 217 }, "arena").path("cp4", "arena");
 
-export const cliffsLevel = orientLevel(b.build("cliffs-over-the-sea", { x: 0, y: 1, z: 0 }, arena));
+/** Dawn over the sea: a low warm sun from the right, cool blue-violet shadows, peach haze. */
+const dawn: LevelLook = {
+  skyTop: "#8fa3bd",
+  skyBottom: "#f0c6a0",
+  sun: { dir: { x: -0.75, y: -0.45, z: 0.5 }, color: "#ffc896", intensity: 1.15 },
+  ambient: { sky: "#9aa6c4", ground: "#5b4a55", intensity: 0.55 },
+  haze: { color: "#e8c7ad", start: 60, end: 95 },
+  sea: { y: -2.5 },
+};
+
+export const cliffsLevel = orientLevel(b.build("cliffs-over-the-sea", { x: 0, y: 1, z: 0 }, arena, dawn));

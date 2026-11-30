@@ -136,6 +136,23 @@ export interface Route {
   links: RouteLink[];
 }
 
+/**
+ * How a level looks (SPEC-0006): its time of day. Pure data for the client; the simulation
+ * never reads it. Colours are hex, directions are world space.
+ */
+export interface LevelLook {
+  /** Sky gradient, top of the screen to the bottom. */
+  skyTop: string;
+  skyBottom: string;
+  sun: { dir: Vec3; color: string; intensity: number };
+  /** Light from the sky (and bounced from the ground) that fills the shadows. */
+  ambient: { sky: string; ground: string; intensity: number };
+  /** Far things fade into this, from `start` to `end` metres from the camera. */
+  haze: { color: string; start: number; end: number };
+  /** A sea under the level, its surface at `y`. */
+  sea?: { y: number };
+}
+
 export interface Level {
   name: string;
   spawn: Vec3;
@@ -151,4 +168,6 @@ export interface Level {
   arena?: Arena;
   /** Route map for the validator (SPEC-0005). */
   route?: Route;
+  /** Time of day and air (SPEC-0006). */
+  look?: LevelLook;
 }

@@ -4,6 +4,7 @@ import type {
   Arena,
   EnemySpawn,
   Level,
+  LevelLook,
   LevelObject,
   Prop,
   RouteJump,
@@ -161,7 +162,7 @@ export class LevelBuilder {
     return this;
   }
 
-  build(name: string, spawn: Vec3, arena?: Arena): Level {
+  build(name: string, spawn: Vec3, arena?: Arena, look?: LevelLook): Level {
     return {
       name,
       spawn,
@@ -171,6 +172,7 @@ export class LevelBuilder {
       crystals: this.crystals,
       enemies: this.enemies,
       ...(arena ? { arena } : {}),
+      ...(look ? { look } : {}),
       route: { nodes: this.nodes, links: this.links },
     };
   }

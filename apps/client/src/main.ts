@@ -24,15 +24,23 @@ import { buildCheckpoints, buildLevel, makeMaterial } from "./level-view.ts";
 import { inviteLink, runLobby } from "./lobby.ts";
 import { currentLevelId } from "./net.ts";
 import { PropView } from "./prop-view.ts";
+import { InkPage } from "./render/ink.ts";
+import { buildSea, DAYLIGHT } from "./render/look.ts";
+import { registerToon } from "./render/toon.ts";
 import { type Frame, NetSession, type Session, SoloSession } from "./session.ts";
 import { ThrownWeapon } from "./weapon-view.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
+// Every material made from here on gets the toon light (SPEC-0006).
+registerToon();
+
 const engine = new Engine(canvas, true, { stencil: true }, true);
 const scene = new Scene(engine);
-scene.clearColor = new Color4(0.23, 0.48, 1, 1);
+const level = levelById(currentLevelId());
+const look = level.look ?? DAYLIGHT;
+scene.clearColor = Color4.FromHexString(`${look.skyBottom}ff`);
 
 // --- Isometric camera: orthographic, fixed angle, follows a target ----------
 const ISO_DIST = 30;
@@ -43,6 +51,9 @@ const camera = new FreeCamera("iso", camOffset.clone(), scene);
 camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
 camera.setTarget(Vector3.Zero());
 camera.inputs.clear();
+// A tight depth range keeps the depth map precise enough for the ink outlines.
+camera.minZ = 1;
+camera.maxZ = 160;
 const camTarget = Vector3.Zero();
 
 function fitOrtho() {
@@ -55,22 +66,28 @@ function fitOrtho() {
 fitOrtho();
 
 // --- Lights -------------------------------------------------------------------
+// From the level's look (time of day): sky fill and one low sun.
 const hemi = new HemisphericLight("sky", new Vector3(0, 1, 0), scene);
-hemi.intensity = 0.65;
-hemi.groundColor = new Color3(0.35, 0.3, 0.45);
-const sun = new DirectionalLight("sun", new Vector3(0.4, -1, 0.6), scene);
-sun.position = new Vector3(-20, 40, -30);
-sun.intensity = 0.9;
+hemi.intensity = look.ambient.intensity;
+hemi.diffuse = Color3.FromHexString(look.ambient.sky);
+hemi.groundColor = Color3.FromHexString(look.ambient.ground);
+const sunDir = new Vector3(look.sun.dir.x, look.sun.dir.y, look.sun.dir.z).normalize();
+const sun = new DirectionalLight("sun", sunDir, scene);
+sun.position = sunDir.scale(-60);
+sun.intensity = look.sun.intensity;
+sun.diffuse = Color3.FromHexString(look.sun.color);
 const shadows = new ShadowGenerator(2048, sun);
 shadows.useBlurExponentialShadowMap = true;
 
 // --- Level: one data source for visuals and physics ------------------------------
-const level = levelById(currentLevelId());
 buildLevel(scene, level, shadows);
+if (look.sea) buildSea(scene, look.sea.y);
+new InkPage(scene, camera, look);
 
 // --- Crystals ---------------------------------------------------------------------
-const crystalMat = makeMaterial(scene, "crystal", "#ff2e88");
-crystalMat.emissiveColor = Color3.FromHexString("#5a0a2c");
+// Turquoise: one of the palette's two bright accents (the other is warm fire).
+const crystalMat = makeMaterial(scene, "crystal", "#3fd6c6");
+crystalMat.emissiveColor = Color3.FromHexString("#13544e");
 const crystalTemplate = CreatePolyhedron("crystal", { type: 1, size: 0.35 }, scene);
 crystalTemplate.scaling.y = 1.6;
 crystalTemplate.material = crystalMat;
