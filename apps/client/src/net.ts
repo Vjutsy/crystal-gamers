@@ -1,4 +1,5 @@
 import {
+  type BossMode,
   DEFAULT_SERVER_PORT,
   GAME_ROOM,
   type HeroId,
@@ -43,6 +44,23 @@ export interface EnemySnap {
   deadT: number;
 }
 
+/** The boss as the client sees it (SPEC-0004). */
+export interface BossSnap {
+  mode: BossMode;
+  /** Body centre. */
+  pos: Vec3;
+  hp: number;
+  maxHp: number;
+  balance: number;
+  maxBalance: number;
+  phase: number;
+  flash: number;
+  /** Seconds in the current mode. */
+  t: number;
+  /** Where a dive will land, while it winds up. */
+  diveTo: Vec3 | null;
+}
+
 /** Plain copy of the server state at one moment (so it can be delayed and buffered). */
 export interface Snapshot {
   tick: number;
@@ -58,6 +76,7 @@ export interface Snapshot {
   bolts: { id: number; pos: Vec3; reflected: boolean }[];
   /** Runners (dead ones too, with seconds since they went down). */
   enemies: EnemySnap[];
+  boss: BossSnap | null;
 }
 
 export interface Net {
@@ -154,9 +173,25 @@ function toSnapshot(state: any): Snapshot {
       deadT: e.deadT,
     });
   });
+  const rb = state.boss?.get?.("raven");
+  const boss: BossSnap | null = rb
+    ? {
+        mode: rb.mode as BossMode,
+        pos: { x: rb.x, y: rb.y, z: rb.z },
+        hp: rb.hp,
+        maxHp: rb.maxHp,
+        balance: rb.balance,
+        maxBalance: rb.maxBalance,
+        phase: rb.phase,
+        flash: rb.flash,
+        t: rb.t,
+        diveTo: rb.hasDive ? { x: rb.diveX, y: rb.diveY, z: rb.diveZ } : null,
+      }
+    : null;
   return {
     tick: state.tick,
     enemies,
+    boss,
     props,
     projectiles,
     bolts,
