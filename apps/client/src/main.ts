@@ -116,6 +116,7 @@ shadows.normalBias = 0.02;
 // --- Level: one data source for visuals and physics ------------------------------
 // Cliff sides darken down to the sea; a level with no sea keeps its blocks as they are.
 cliffShade.seaY = look.sea ? look.sea.y : -1000;
+cliffShade.hasSea = Boolean(look.sea);
 buildLevel(scene, level, shadows);
 if (look.sea) buildSea(scene, look.sea.y);
 const wayArrow = new WayArrow(scene, level);

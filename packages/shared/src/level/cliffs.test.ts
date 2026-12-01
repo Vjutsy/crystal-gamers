@@ -102,6 +102,23 @@ describe("Cliffs over the sea, in motion", () => {
         expect(h.downed).toBe(0);
       });
 
+    it(`${hero} opens the old gate by throwing at the lever across the gap`, () => {
+      const world = new PhysicsWorld(cliffsLevel);
+      const game = createGame(world, cliffsLevel, ["a"], [hero]);
+      game.enemies.length = 0;
+      const h = game.heroes.a;
+      if (!h) throw new Error("setup");
+      const st = standHeight(heroTuning(hero));
+      const at = rotateY({ x: 8.8, y: 5.2 + st + 0.05, z: 172.5 }, SCREEN_YAW_DEG);
+      h.mover = { ...h.mover, pos: at };
+      const left = rotateY({ x: -1, y: 0, z: 0 }, SCREEN_YAW_DEG);
+      for (let i = 0; i < 20; i++) stepGame(world, game, { a: NO_INPUT }, SIM_DT);
+      for (let i = 0; i < 90; i++)
+        stepGame(world, game, { a: { ...NO_INPUT, aimX: left.x, aimZ: left.z, throw: i < 2 } }, SIM_DT);
+      const gate = game.props.find((p) => p.kind === "gate");
+      expect(gate?.broken).toBe(true);
+    });
+
     it(`every spring throws ${hero} up onto the ledge above it`, () => {
       const springs = (cliffsLevel.objects ?? []).filter((o) => o.kind === "spring");
       expect(springs.length).toBeGreaterThanOrEqual(3);

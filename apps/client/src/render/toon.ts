@@ -26,6 +26,11 @@ class ToonPlugin extends MaterialPluginBase {
   override getCustomCode(shaderType: string): Record<string, string> | null {
     if (shaderType !== "fragment") return null;
     return {
+      CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
+#ifdef CLIFFDEPTH
+        color.rgb = mix(color.rgb, vec3(${cliffShade.seaColor.map((c) => c.toFixed(3)).join(", ")}), cliffSea);
+#endif
+      `,
       CUSTOM_FRAGMENT_DEFINITIONS: `
         // Light (by brightness) to one of three tones, edges softened over a narrow band.
         vec3 toonBands(vec3 light) {
@@ -41,6 +46,9 @@ class ToonPlugin extends MaterialPluginBase {
       "!vec3 finalDiffuse=": `
         diffuseBase=toonBands(diffuseBase);
 #ifdef CLIFFDEPTH
+        float cliffSea = 0.0;
+#endif
+#ifdef CLIFFDEPTH
         // Volume (playtest: "no sense of volume", "can't tell it's a hole"). On the sides of
         // level blocks: a light lip right under the top edge, then the face darkens with depth
         // below the block's own top, so a gap reads as a drop and a step as a wall. After the
@@ -50,7 +58,10 @@ class ToonPlugin extends MaterialPluginBase {
         float cliffBelow = max(cliffTop - vPositionW.y, 0.0);
         // About as deep as a gap shows of its far wall from this camera (~1.5 m).
         float cliffLip = 1.0 - smoothstep(0.08, 0.26, cliffBelow);
-        float cliffFall = mix(1.0, 0.05, smoothstep(0.2, 1.6, cliffBelow));
+        float cliffFall = mix(1.0, 0.45, smoothstep(0.2, 1.2, cliffBelow));
+        // Below the edge the rock gives way to the sea's colour (see BEFORE_FRAGCOLOR): through
+        // a narrow gap the camera never sees the real water, 5 m down, so the wall shows it.
+        cliffSea = smoothstep(0.35, 1.7, cliffBelow) * cliffSide * ${cliffShade.hasSea ? "1.0" : "0.0"};
         float cliffHigh = clamp((cliffTop - (${cliffShade.seaY.toFixed(3)})) / 16.0, 0.0, 1.0);
         diffuseBase *= mix(mix(0.84, 1.0, cliffHigh), cliffFall + cliffLip * 0.8, cliffSide);
 #endif
@@ -93,7 +104,12 @@ class CliffDepthPlugin extends MaterialPluginBase {
 }
 
 /** The sea's height (tops near it are shaded as farther away); far below for a level with no sea. */
-export const cliffShade = { seaY: -2.5 };
+export const cliffShade = {
+  seaY: -2.5,
+  hasSea: true,
+  /** The sea as it looks lit (linear-ish RGB 0..1): what a gap's far wall fades into. */
+  seaColor: [0.15, 0.27, 0.3] as [number, number, number],
+};
 
 let registered = false;
 

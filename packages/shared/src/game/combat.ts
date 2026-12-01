@@ -154,7 +154,7 @@ function openGate(
   return [{ type: "open", prop: i, by }];
 }
 
-/** Pulls a lever (Emi's whip) or presses a plate (Rubfir's slam). Once is enough. */
+/** Pulls a lever (any blow or thrown weapon) or presses a plate (Rubfir's slam). Once is enough. */
 function activate(world: PhysicsWorld, props: PropState[], index: number, by: string): CombatEvent[] {
   const p = props[index];
   if (!p || p.on) return [];
@@ -165,8 +165,8 @@ function activate(world: PhysicsWorld, props: PropState[], index: number, by: st
 
 /**
  * A weapon blow lands on a prop. Dummies flinch, crates and cages lose hp (a cage breaks at once); a cracked wall falls to one
- * heavy blow (Rubfir) or wears down under many lighter ones; gates, plates, levers and totems
- * ignore blows.
+ * heavy blow (Rubfir) or wears down under many lighter ones; a lever is pulled; gates, plates
+ * and totems ignore blows.
  */
 export function damageProp(
   world: PhysicsWorld,
@@ -177,6 +177,8 @@ export function damageProp(
 ) {
   const p = props[index];
   if (!p || p.broken) return [];
+  // A blow on a lever pulls it.
+  if (p.kind === "lever") return activate(world, props, index, by);
   if (p.kind !== "dummy" && p.kind !== "crate" && p.kind !== "cracked" && p.kind !== "cage") return [];
   p.flash = FLASH;
   const events: CombatEvent[] = [{ type: "propHit", prop: index, by }];
@@ -516,9 +518,8 @@ function hitProps(
 ) {
   cw.props.forEach((p, i) => {
     if (p.broken || pr.hit.includes(i) || !touches(p, pr.pos, radius)) return;
-    // Emi's hook pulls levers; other weapons just clang off them.
+    // Any weapon that reaches a lever pulls it (Emi's whip just reaches furthest).
     if (p.kind === "lever") {
-      if (pr.kind !== "hook") return;
       pr.hit.push(i);
       events.push(...activate(world, cw.props, i, pr.owner));
       return;
