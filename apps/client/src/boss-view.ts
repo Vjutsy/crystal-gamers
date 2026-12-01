@@ -1,30 +1,29 @@
 import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
+import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
-import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder";
-import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { type Arena, bossFighting, tuning } from "@cg/shared";
 import { makeMaterial } from "./level-view.ts";
+import { Kit } from "./models/kit.ts";
 import type { BossSnap } from "./net.ts";
 
 /**
- * Greybox Raven Sorcerer (real model in Phase 6): dark round body, a pale beak, two plate
- * wings that flap, glowing eyes. Underneath: its shadow on the arena floor (so you can tell
+ * The Raven Sorcerer: a low-poly raven in a ragged feather robe (built below) whose wings
+ * flap. Underneath: its shadow on the arena floor (so you can tell
  * where it is up there) and, while it winds up a dive, a ring that closes in on the spot.
  * The arena gate is drawn here too, while it is shut.
  */
 export class RavenView {
   private readonly root: TransformNode;
   private readonly wings: Mesh[] = [];
-  private readonly parts: Mesh[] = [];
   private readonly shadow: Mesh;
   private readonly marker: Mesh;
   private readonly gate: Mesh;
-  private readonly bodyMat;
+  private readonly bodyMat: StandardMaterial;
   private flap = 0;
   private yaw = 0;
   private last: { x: number; z: number } | null = null;
@@ -35,52 +34,79 @@ export class RavenView {
     private readonly arena: Arena,
   ) {
     const k = tuning.boss;
-    this.root = new TransformNode("raven", scene);
-    this.bodyMat = makeMaterial(scene, "raven", "#2a2630");
-    const beakMat = makeMaterial(scene, "raven-beak", "#d8cfb8");
-    const eyeMat = makeMaterial(scene, "raven-eye", "#3fd6c6");
-    eyeMat.emissiveColor.set(0.2, 0.8, 0.75);
-    const wingMat = makeMaterial(scene, "raven-wing", "#3a3442");
-
-    const add = (m: Mesh, mat = this.bodyMat) => {
-      m.material = mat;
-      m.parent = this.root;
-      this.parts.push(m);
-      shadows.addShadowCaster(m);
-      return m;
-    };
-    const body = add(CreateSphere("raven-body", { diameter: 2 * k.radius, segments: 14 }, scene));
-    body.scaling.set(0.85, (2 * k.halfHeight) / (2 * k.radius), 1.05);
-    const head = add(CreateSphere("raven-head", { diameter: 1, segments: 12 }, scene));
-    head.position.set(0, k.halfHeight * 0.75, k.radius * 0.6);
-    const beak = add(
-      CreateCylinder(
-        "raven-beak",
-        { diameterTop: 0, diameterBottom: 0.35, height: 0.9, tessellation: 8 },
-        scene,
-      ),
-      beakMat,
-    );
-    beak.rotation.x = Math.PI / 2;
-    beak.position.set(0, k.halfHeight * 0.7, k.radius * 0.6 + 0.85);
-    for (const side of [-1, 1]) {
-      const eye = add(CreateSphere("raven-eye", { diameter: 0.18, segments: 6 }, scene), eyeMat);
-      eye.position.set(side * 0.25, k.halfHeight * 0.85, k.radius * 0.6 + 0.38);
-      // A wing: a plate hinged at the shoulder.
-      const hinge = new TransformNode("raven-wing-hinge", scene);
-      hinge.parent = this.root;
-      hinge.position.set(side * k.radius * 0.7, k.halfHeight * 0.3, 0);
-      const wing = CreateBox("raven-wing", { width: 2.6, height: 0.12, depth: 1.4 }, scene);
-      wing.material = wingMat;
-      wing.parent = hinge;
-      wing.position.x = side * 1.3;
-      shadows.addShadowCaster(wing);
-      this.parts.push(wing);
-      this.wings.push(wing);
+    // Low-poly raven sorcerer (SPEC-0006 step 3): faceted black body with a ragged feather
+    // robe, a long pale skull-beak, ember eyes, a crown of twigs, a turquoise crystal amulet,
+    // wings and tail fanned from feather plates.
+    const kit = new Kit(scene, "raven");
+    this.root = kit.node("root", null);
+    const black = kit.paint("#2a2630");
+    const feather = kit.paint("#3a3442");
+    const featherTip = kit.paint("#4b4256");
+    const bone = kit.paint("#d8cfb8");
+    const ember = kit.paint("#ffb347", "#e0701c");
+    const twig = kit.paint("#5a4636");
+    const crystal = kit.paint("#3fd6c6", "#167a70");
+    this.bodyMat = black;
+    kit.add(kit.blob(k.radius * 1.7, k.halfHeight * 2, k.radius * 2.1, 1), black, this.root);
+    // Ragged robe: feathers hanging under the body.
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      const rag = kit.add(
+        kit.cyl(0.02, 0.16, 0.7, 3),
+        i % 2 ? feather : black,
+        this.root,
+        Math.sin(a) * k.radius * 0.6,
+        -k.halfHeight * 0.85,
+        Math.cos(a) * k.radius * 0.7,
+      );
+      rag.rotation.x = Math.PI;
     }
-    const tail = add(CreateBox("raven-tail", { width: 0.9, height: 0.1, depth: 1.1 }, scene), wingMat);
-    tail.position.set(0, -k.halfHeight * 0.4, -k.radius - 0.3);
-    tail.rotation.x = -0.4;
+    const head = kit.node("head", this.root, 0, k.halfHeight * 0.75, k.radius * 0.55);
+    kit.add(kit.blob(0.95, 0.85, 0.95, 1), black, head);
+    const beak = kit.add(kit.cyl(0.02, 0.2, 1.0, 4), bone, head, 0, -0.05, 0.75);
+    beak.rotation.x = Math.PI / 2 + 0.15;
+    for (const side of [-1, 1]) kit.add(kit.blob(0.16, 0.1, 0.08), ember, head, side * 0.24, 0.12, 0.38);
+    for (let i = 0; i < 5; i++) {
+      const t = kit.add(kit.cyl(0.015, 0.035, 0.45, 3), twig, head, (i - 2) * 0.13, 0.5, -0.05);
+      t.rotation.z = (i - 2) * 0.25;
+    }
+    kit.add(
+      kit.cyl(0, 0.12, 0.3, 4),
+      crystal,
+      this.root,
+      0,
+      k.halfHeight * 0.05,
+      k.radius * 0.95,
+    ).rotation.x = Math.PI;
+    for (const side of [-1, 1]) {
+      // A wing: feather plates fanned from a hinge at the shoulder.
+      const hinge = kit.node("wing-hinge", this.root, side * k.radius * 0.7, k.halfHeight * 0.3, 0);
+      for (let f = 0; f < 4; f++) {
+        const len = 2.6 - f * 0.35;
+        const plate = kit.add(
+          kit.box(len, 0.08, 0.5),
+          f === 3 ? featherTip : feather,
+          hinge,
+          (side * len) / 2,
+          -f * 0.02,
+          0.45 - f * 0.32,
+        );
+        plate.rotation.y = side * (f * 0.12 - 0.1);
+        if (f === 0) this.wings.push(plate);
+      }
+    }
+    for (let f = 0; f < 3; f++) {
+      const tail = kit.add(
+        kit.box(0.35, 0.06, 1.2),
+        f === 1 ? featherTip : feather,
+        this.root,
+        (f - 1) * 0.3,
+        -k.halfHeight * 0.4,
+        -k.radius - 0.4,
+      );
+      tail.rotation.set(-0.4, (f - 1) * 0.35, 0);
+    }
+    for (const m of kit.meshes) shadows.addShadowCaster(m);
 
     this.shadow = CreateDisc("raven-shadow", { radius: k.radius * 1.3, tessellation: 24 }, scene);
     this.shadow.rotation.x = Math.PI / 2;
@@ -101,7 +127,8 @@ export class RavenView {
     this.gate = CreateBox("arena-gate", { width: g.size.x, height: g.size.y, depth: g.size.z }, scene);
     this.gate.position.set(g.pos.x, g.pos.y, g.pos.z);
     this.gate.rotation.y = ((g.yaw ?? 0) * Math.PI) / 180;
-    this.gate.material = makeMaterial(scene, "arena-gate", "#5b4a3a");
+    // Heavy planks, same wood as the level's bridges.
+    this.gate.material = kit.textured("wood", "#c9ae8c", 0.5);
     shadows.addShadowCaster(this.gate);
   }
 

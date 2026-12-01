@@ -16,7 +16,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { type HeroId, heroes, initPhysics, isHeroId, levelById, PhysicsWorld, SIM_DT } from "@cg/shared";
 import { RavenView } from "./boss-view.ts";
 import { maybeShowDebugPanel } from "./debug-panel.ts";
-import { RunnerView, runnerMats } from "./enemy-view.ts";
+import { RunnerView } from "./enemy-view.ts";
 import { HERO_PARTS_GROUP, HeroView, heroFeet } from "./hero-view.ts";
 import { tr } from "./i18n.ts";
 import { bindKeyboard, bindMouse, readInput, setAim } from "./input.ts";
@@ -172,7 +172,6 @@ function updateDone(f: Frame, session: Session) {
 
 /** Runners (SPEC-0004), by id. */
 const enemyViews = new Map<number, RunnerView>();
-const enemyMats = runnerMats(scene);
 /** Thrown weapons in flight, by id. */
 const thrownViews = new Map<number, ThrownWeapon>();
 const thrownMat = makeMaterial(scene, "thrown", "#b8b3a8");
@@ -391,7 +390,7 @@ async function start() {
       liveEnemies.add(e.id);
       let v = enemyViews.get(e.id);
       if (!v) {
-        v = new RunnerView(scene, shadows, enemyMats);
+        v = new RunnerView(scene, shadows);
         enemyViews.set(e.id, v);
       }
       v.update(e, dt);
