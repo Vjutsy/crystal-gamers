@@ -45,6 +45,7 @@ import { PauseMenu } from "./pause-menu.ts";
 import { renderHeroPortraits } from "./portraits.ts";
 import { PropView } from "./prop-view.ts";
 import { Decor } from "./render/decor.ts";
+import { Dust } from "./render/dust.ts";
 import { InkPage } from "./render/ink.ts";
 import { buildSea, DAYLIGHT } from "./render/look.ts";
 import { applyQuality, FpsWatch, loadQuality, type Quality, saveQuality } from "./render/quality.ts";
@@ -465,6 +466,9 @@ const remoteViews = new Map<string, HeroView>();
 const controlsHint = new ControlsHint($("hint"));
 if (new URLSearchParams(location.search).has("lessons")) resetLessons();
 const tutorial = new Tutorial(level, scene, canvas);
+/** Dust puffs of landings, turns and reappearing heroes (SPEC-0009). */
+const dust = new Dust(scene);
+HeroView.dust = dust;
 bindKeyboard(window);
 bindMouse(canvas);
 canvas.focus();
@@ -557,6 +561,7 @@ async function start() {
     const feetY = y - heroFeet(f.myHero);
 
     const me = localHeroView(f.myHero);
+    me.setWon(f.finished !== null);
     me.update(f.me);
     // Sunk into the sea (falling to the checkpoint): no flat silhouette of the capsule.
     if (localSilhouette) localSilhouette.isVisible = feetY > SEA_Y;
@@ -602,6 +607,7 @@ async function start() {
         v = new HeroView(scene, shadows, o.hero);
         remoteViews.set(o.id, v);
       }
+      v.setWon(f.finished !== null);
       v.update(o.look);
       v.setVisibility(v.visibility * (o.connected ? 1 : 0.4));
       v.setName(
@@ -621,6 +627,7 @@ async function start() {
     Vector3.LerpToRef(camTarget, follow, 1 - 0.0001 ** dt, camTarget);
     camera.position.copyFrom(camTarget).addInPlace(camOffset);
     decor.update(camTarget, dt);
+    dust.update(dt);
     shadowFocus.copyFrom(camTarget);
     // The sun follows the camera, snapped to whole shadow-map texels in the light's own plane:
     // otherwise every shadow edge crawls by a fraction of a texel as the camera glides.

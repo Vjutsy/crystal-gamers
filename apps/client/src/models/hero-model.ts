@@ -4,11 +4,13 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexBuffer } from "@babylonjs/core/Meshes/buffer";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { type HeroId, heroes } from "@cg/shared";
 import { ornamentCloth } from "./ornament.ts";
+import type { Pose } from "./pose.ts";
 
 /**
  * Low-poly heroes built from faceted primitives (SPEC-0006 step 2), after the author's
@@ -24,8 +26,18 @@ export interface HeroRig {
   head: TransformNode;
   armL: TransformNode;
   armR: TransformNode;
+  elbowL: TransformNode;
+  elbowR: TransformNode;
   legL: TransformNode;
   legR: TransformNode;
+  kneeL: TransformNode;
+  kneeR: TransformNode;
+  /** Face (SPEC-0009): eyes (scaled to blink), brows, the "×" eyes of a knocked-out hero. */
+  eyes: Mesh[];
+  brows: TransformNode[];
+  crossEyes: TransformNode;
+  /** Stars circling the head while knocked out. */
+  stars: TransformNode;
   /** Hood, cloak or plume: sways with movement. */
   sway: TransformNode | null;
   meshes: Mesh[];
@@ -158,17 +170,20 @@ export function buildHeroRig(scene: Scene, hero: HeroId, height: number): HeroRi
   const feetY = -height / 2;
   const hips = node("hips", root, 0, feetY + b.leg, 0);
 
-  // Legs: pivot at the hip, hanging down; a dark boot at the bottom.
+  // Legs: pivot at the hip, a knee halfway (SPEC-0009), a dark boot at the bottom.
   const leg = (side: number) => {
     const pivot = node(side < 0 ? "legL" : "legR", hips, side * b.hipW, 0, 0);
-    const thigh = add(cyl("leg", b.legR, b.legR * 0.85, b.leg * 0.75), plain, pivot);
-    thigh.position.y = -b.leg * 0.375;
-    const boot = add(cyl("boot", b.legR * 0.95, b.legR * 1.15, b.leg * 0.3), dark, pivot);
-    boot.position.set(0, -b.leg * 0.85, b.legR * 0.25);
-    return pivot;
+    const thigh = add(cyl("thigh", b.legR, b.legR * 0.9, b.leg * 0.5), plain, pivot);
+    thigh.position.y = -b.leg * 0.25;
+    const knee = node(side < 0 ? "kneeL" : "kneeR", pivot, 0, -b.leg * 0.5, 0);
+    const shin = add(cyl("shin", b.legR * 0.9, b.legR * 0.8, b.leg * 0.32), plain, knee);
+    shin.position.y = -b.leg * 0.16;
+    const boot = add(cyl("boot", b.legR * 0.95, b.legR * 1.15, b.leg * 0.3), dark, knee);
+    boot.position.set(0, -b.leg * 0.35, b.legR * 0.25);
+    return { pivot, knee };
   };
-  const legL = leg(-1);
-  const legR = leg(1);
+  const { pivot: legL, knee: kneeL } = leg(-1);
+  const { pivot: legR, knee: kneeR } = leg(1);
 
   // Torso: a tapered tunic (with the ornament band) and a belt.
   const torso = node("torso", hips, 0, 0, 0);
@@ -177,25 +192,61 @@ export function buildHeroRig(scene: Scene, hero: HeroId, height: number): HeroRi
   const belt = add(cyl("belt", b.waistR * 1.1, b.waistR * 1.12, b.torso * 0.1, 8), dark, torso);
   belt.position.y = b.torso * 0.12;
 
-  // Arms: pivot at the shoulder, hanging down, hands at the end.
+  // Arms: pivot at the shoulder, an elbow halfway (SPEC-0009), hands at the end.
   const arm = (side: number) => {
     const pivot = node(side < 0 ? "armL" : "armR", torso, side * b.shoulderW, b.torso * 0.92, 0);
-    const sleeve = add(cyl("arm", b.armR, b.armR * 0.85, b.arm * 0.8), plain, pivot);
-    sleeve.position.y = -b.arm * 0.4;
-    const hand = add(CreateSphere("hand", { diameter: b.armR * 2.2, segments: 3 }, scene), skin, pivot);
-    hand.position.y = -b.arm * 0.88;
-    return pivot;
+    const upper = add(cyl("upperArm", b.armR, b.armR * 0.9, b.arm * 0.46), plain, pivot);
+    upper.position.y = -b.arm * 0.23;
+    const elbow = node(side < 0 ? "elbowL" : "elbowR", pivot, 0, -b.arm * 0.46, 0);
+    const fore = add(cyl("foreArm", b.armR * 0.9, b.armR * 0.8, b.arm * 0.36), plain, elbow);
+    fore.position.y = -b.arm * 0.18;
+    const hand = add(CreateSphere("hand", { diameter: b.armR * 2.2, segments: 3 }, scene), skin, elbow);
+    hand.position.y = -b.arm * 0.42;
+    return { pivot, elbow };
   };
-  const armL = arm(-1);
-  const armR = arm(1);
+  const { pivot: armL, elbow: elbowL } = arm(-1);
+  const { pivot: armR, elbow: elbowR } = arm(1);
 
-  // Head with dot eyes (naive style).
+  // Head with dot eyes (naive style), brows above them; crosses and stars for a knock-out.
   const head = node("head", torso, 0, b.torso + b.head * 0.9, 0);
   add(CreateSphere("head", { diameter: b.head * 2, segments: 4 }, scene), skin, head);
+  const eyes: Mesh[] = [];
+  const brows: TransformNode[] = [];
+  const crossEyes = node("crossEyes", head);
   for (const side of [-1, 1]) {
     const eye = add(CreateSphere("eye", { diameter: b.head * 0.28, segments: 2 }, scene), ink, head);
     eye.position.set(side * b.head * 0.38, b.head * 0.1, b.head * 0.88);
+    eyes.push(eye);
+    // Pivot at the brow's outer end: turning it lowers or raises the inner end.
+    const brow = node(side < 0 ? "browL" : "browR", head, side * b.head * 0.58, b.head * 0.4, b.head * 0.82);
+    const bar = add(
+      CreateBox("brow", { width: b.head * 0.34, height: b.head * 0.07, depth: b.head * 0.06 }, scene),
+      ink,
+      brow,
+    );
+    bar.position.x = -side * b.head * 0.17;
+    brows.push(brow);
+    for (const turn of [-1, 1]) {
+      const stroke = add(
+        CreateBox("cross", { width: b.head * 0.34, height: b.head * 0.07, depth: b.head * 0.05 }, scene),
+        ink,
+        crossEyes,
+      );
+      stroke.position.set(side * b.head * 0.38, b.head * 0.1, b.head * 0.95);
+      stroke.rotation.z = (turn * Math.PI) / 4;
+    }
   }
+  crossEyes.setEnabled(false);
+  const stars = node("stars", head, 0, b.head * 1.6, 0);
+  const starMat = mat("star", Color3.FromHexString("#e8c35a"));
+  starMat.emissiveColor = Color3.FromHexString("#5a4310");
+  for (let i = 0; i < 3; i++) {
+    const a = (i * Math.PI * 2) / 3;
+    const star = add(CreateSphere("star", { diameter: 0.11, segments: 1 }, scene), starMat, stars);
+    star.position.set(Math.cos(a) * b.head * 1.1, 0, Math.sin(a) * b.head * 1.1);
+    star.scaling.set(1, 0.45, 1);
+  }
+  stars.setEnabled(false);
 
   let sway: TransformNode | null = null;
   if (hero === "rubfir") {
@@ -205,8 +256,8 @@ export function buildHeroRig(scene: Scene, hero: HeroId, height: number): HeroRi
       pad.position.set(side * b.shoulderW, b.torso * 0.97, 0);
       pad.rotation.z = side * -0.25;
     }
-    const fist = add(CreateBox("fist", { width: 0.42, height: 0.42, depth: 0.5 }, scene), trim, armL);
-    fist.position.y = -b.arm * 0.95;
+    const fist = add(CreateBox("fist", { width: 0.42, height: 0.42, depth: 0.5 }, scene), trim, elbowL);
+    fist.position.y = -b.arm * 0.49;
     const hair = add(cyl("hair", b.head * 0.95, b.head * 1.05, b.head * 0.7), dark, head);
     hair.position.set(0, b.head * 0.35, -b.head * 0.25);
     sway = node("plume", head, 0, b.head * 0.9, -b.head * 0.2);
@@ -250,102 +301,119 @@ export function buildHeroRig(scene: Scene, hero: HeroId, height: number): HeroRi
     coil.rotation.z = Math.PI / 2;
   }
 
-  return { root, hips, torso, head, armL, armR, legL, legR, sway, meshes, materials, height };
-}
-
-/** What the hero is doing this frame, for the rig's pose. */
-export interface RigPose {
-  /** Horizontal speed, m/s. */
-  speed: number;
-  /** Vertical speed, m/s (positive = rising). */
-  vy: number;
-  grounded: boolean;
-  /** Seconds since the last swing (big = none). */
-  attackT: number;
-  charging: boolean;
-  rolling: boolean;
-  pounding: boolean;
-  dashing: boolean;
-  downed: boolean;
-}
-
-/** Poses the rig: running, jumping, swinging, curled into a ball, lying down. */
-export class RigAnimator {
-  private phase = 0;
-  private time = 0;
-
-  constructor(private rig: HeroRig) {}
-
-  update(p: RigPose, dt: number) {
-    const r = this.rig;
-    this.time += dt;
-    const run = Math.min(1, p.speed / 6);
-    this.phase += dt * (4 + p.speed * 1.4);
-    const s = Math.sin(this.phase);
-    const swing = run * 0.75;
-    let legL = s * swing;
-    let legR = -s * swing;
-    let armL = -s * swing * 0.8;
-    let armR = s * swing * 0.8;
-    let lean = run * 0.18;
-    let bob = p.grounded ? Math.abs(Math.cos(this.phase)) * run * 0.06 : 0;
-    // Idle breathing.
-    bob += Math.sin(this.time * 2.2) * 0.012 * (1 - run);
-
-    if (!p.grounded && !p.downed) {
-      // In the air: knees up while rising, legs reaching down while falling, arms out.
-      const up = Math.max(-1, Math.min(1, p.vy / 8));
-      legL = -0.5 * up - 0.2;
-      legR = 0.3 * up + 0.2;
-      armL = -1.2 - 0.3 * up;
-      armR = -1.2 - 0.3 * up;
-      lean = 0.1;
+  // Fewer draw calls (SPEC-0009): on each joint, the plain-coloured parts become one mesh that
+  // carries its colours per vertex. The ornament cloth, the eyes, brows, crosses and stars keep
+  // their own meshes (they have a texture, blink, turn or show and hide on their own).
+  const keep = new Set<unknown>([...eyes, ...stars.getChildMeshes(), ...crossEyes.getChildMeshes()]);
+  for (const b of brows) for (const m of b.getChildMeshes()) keep.add(m);
+  const flat = mat("flat", Color3.White());
+  const groups = new Map<TransformNode, Mesh[]>();
+  for (const m of meshes) {
+    if (keep.has(m) || m.material === cloth || !m.parent) continue;
+    const parent = m.parent as TransformNode;
+    groups.set(parent, [...(groups.get(parent) ?? []), m]);
+  }
+  root.computeWorldMatrix(true);
+  for (const n of root.getChildTransformNodes(false)) n.computeWorldMatrix(true);
+  for (const [parent, list] of groups) {
+    for (const m of list) {
+      const c = (m.material as StandardMaterial).diffuseColor;
+      const colors = new Float32Array(m.getTotalVertices() * 4);
+      for (let i = 0; i < colors.length; i += 4) colors.set([c.r, c.g, c.b, 1], i);
+      m.setVerticesData(VertexBuffer.ColorKind, colors);
+      m.computeWorldMatrix(true);
     }
-    if (p.pounding) {
-      legL = legR = -0.9;
-      armL = armR = -2.6;
-      lean = 0.3;
+    const merged = Mesh.MergeMeshes(list, true, true);
+    if (!merged) continue;
+    merged.name = `${hero}-${parent.name}-parts`;
+    merged.material = flat;
+    merged.setParent(parent);
+    for (const m of list) meshes.splice(meshes.indexOf(m), 1);
+    meshes.push(merged);
+  }
+  // Materials only the merged parts used are no longer needed on the GPU.
+  for (const m of [plain, trim, dark, skin]) {
+    if (!meshes.some((x) => x.material === m)) {
+      materials.splice(materials.indexOf(m), 1);
+      m.dispose();
     }
-    if (p.dashing) {
-      legL = 0.6;
-      legR = -0.3;
-      armL = armR = 0.9;
-      lean = 0.7;
-    }
-    if (p.charging || p.rolling) {
-      // Curled up into a ball.
-      legL = legR = -1.4;
-      armL = armR = -1.6;
-      lean = 0.9;
-      bob = 0;
-    }
-    // The weapon arm follows the swing.
-    if (p.attackT < 0.25 && !p.charging && !p.rolling) {
-      const k = Math.sin((p.attackT / 0.25) * Math.PI);
-      armR = -1.5 * k + armR * (1 - k);
-      lean += 0.15 * k;
-    }
-    if (p.downed) {
-      legL = legR = 0;
-      armL = -0.3;
-      armR = 0.3;
-      lean = 0;
-      bob = 0;
-    }
-    r.legL.rotation.x = legL;
-    r.legR.rotation.x = legR;
-    r.armL.rotation.x = armL;
-    r.armR.rotation.x = armR;
-    r.armL.rotation.z = -0.12;
-    r.armR.rotation.z = 0.12;
-    r.torso.rotation.x = lean;
-    r.hips.position.y = this.hipBase() + bob;
-    if (r.sway) r.sway.rotation.x = -run * 0.35 + Math.sin(this.time * 3) * 0.05 - Math.max(0, p.vy) * 0.03;
   }
 
-  private base: number | null = null;
-  private hipBase(): number {
-    if (this.base === null) this.base = this.rig.hips.position.y;
-    return this.base;
+  return {
+    root,
+    hips,
+    torso,
+    head,
+    armL,
+    armR,
+    elbowL,
+    elbowR,
+    legL,
+    legR,
+    kneeL,
+    kneeR,
+    eyes,
+    brows,
+    crossEyes,
+    stars,
+    sway,
+    meshes,
+    materials,
+    height,
+  };
+}
+
+/**
+ * Puts a pose (SPEC-0009, see pose.ts) on the rig's joints. `t` (seconds) spins the stars.
+ * Squash, flip and lying are left to the caller, who owns the hero's root transform.
+ */
+export function applyPose(r: HeroRig, p: Pose, t: number) {
+  r.legL.rotation.x = p.hipL;
+  r.legR.rotation.x = p.hipR;
+  r.kneeL.rotation.x = p.kneeL;
+  r.kneeR.rotation.x = p.kneeR;
+  r.armL.rotation.set(p.shoulderL, 0, -p.armOutL);
+  r.armR.rotation.set(p.shoulderR, 0, p.armOutR);
+  r.elbowL.rotation.x = p.elbowL;
+  r.elbowR.rotation.x = p.elbowR;
+  r.torso.rotation.x = p.lean;
+  r.head.rotation.y = p.headYaw;
+  r.hips.position.y = hipRest(r) + p.bob;
+  if (r.sway) r.sway.rotation.x = p.sway;
+  const x = p.face === "x";
+  for (const e of r.eyes) {
+    e.setEnabled(!x);
+    e.scaling.y = Math.max(0.1, p.eyes);
   }
+  r.crossEyes.setEnabled(x);
+  // Brows: inner ends down for a frown, up when scared.
+  r.brows.forEach((b, i) => {
+    const side = i === 0 ? -1 : 1;
+    b.rotation.z = side * 0.45 * p.brow;
+  });
+  r.stars.setEnabled(p.stars);
+  r.stars.rotation.y = t * 4;
+}
+
+/**
+ * The whole figure's transform for a pose: squash and stretch keeping the volume, lying on
+ * the back down to the ground, a somersault (`flip`) and the rolling tumble (`roll`).
+ * `radius`: the capsule's, so a lying hero rests on the ground.
+ */
+export function placeRoot(r: HeroRig, p: Pose, radius: number, roll: number) {
+  const wide = 1 / Math.sqrt(p.squash);
+  r.root.scaling.set(wide, p.squash, wide);
+  const lie = p.lying / (Math.PI / 2);
+  r.root.position.y = -(r.height / 2) * (1 - p.squash) - lie * (r.height / 2 - radius);
+  r.root.rotation.x = roll + p.flip - p.lying;
+}
+
+const restHips = new WeakMap<HeroRig, number>();
+function hipRest(r: HeroRig): number {
+  let y = restHips.get(r);
+  if (y === undefined) {
+    y = r.hips.position.y;
+    restHips.set(r, y);
+  }
+  return y;
 }
