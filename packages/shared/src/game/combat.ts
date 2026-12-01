@@ -21,6 +21,8 @@ export interface PropState {
   yaw: number;
   id?: string;
   opens?: string;
+  /** Totem: how far its bolts fly, m. */
+  range?: number;
   hp: number;
   /** Broken crate or cracked wall, opened gate, destroyed totem: gone (no collider). */
   broken: boolean;
@@ -38,6 +40,8 @@ export interface Bolt {
   pos: Vec3;
   vel: Vec3;
   age: number;
+  /** Seconds it flies (default `tuning.keys.boltLife`). */
+  life?: number;
   /** Turned back by Nevetes' shield: now it hurts totems, not heroes. */
   reflected: boolean;
 }
@@ -91,6 +95,7 @@ export function createProps(level: Level): PropState[] {
     yaw: p.yaw ?? 0,
     ...(p.id ? { id: p.id } : {}),
     ...(p.opens ? { opens: p.opens } : {}),
+    ...(p.range ? { range: p.range } : {}),
     hp: p.kind === "crate" ? CRATE_HP : Number.POSITIVE_INFINITY,
     broken: false,
     on: false,
@@ -531,13 +536,14 @@ function stepBolts(
       pos: { x: p.pos.x + dir.x * out, y: p.pos.y + 1, z: p.pos.z + dir.z * out },
       vel: { x: dir.x * k.boltSpeed, y: 0, z: dir.z * k.boltSpeed },
       age: 0,
+      ...(p.range ? { life: p.range / k.boltSpeed } : {}),
       reflected: false,
     });
   });
 
   cw.bolts = cw.bolts.filter((b) => {
     b.age += dt;
-    if (b.age > k.boltLife) return false;
+    if (b.age > (b.life ?? k.boltLife)) return false;
     const speed = Math.hypot(b.vel.x, b.vel.z);
 
     if (!b.reflected) {
@@ -556,6 +562,9 @@ function stepBolts(
       });
       if (shield) {
         b.reflected = true;
+        // A full flight back, however far the bolt came.
+        b.age = 0;
+        delete b.life;
         b.vel = { x: shield.weapon.aim.x * k.reflectSpeed, y: 0, z: shield.weapon.aim.z * k.reflectSpeed };
         events.push({ type: "reflect", hero: shield.id });
         return true;

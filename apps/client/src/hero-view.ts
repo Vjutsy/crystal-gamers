@@ -38,6 +38,9 @@ export interface HeroLook {
 /** Rendering group of a hero's extra parts (after group 1, the silhouette). */
 export const HERO_PARTS_GROUP = 2;
 
+/** Seconds of vertical motion before the rig takes its air pose. */
+const AIR_POSE_DELAY = 0.08;
+
 const labelLayer = document.getElementById("labels") as HTMLElement;
 
 /**
@@ -51,6 +54,8 @@ export class HeroView {
   private readonly anim: RigAnimator;
   private last: { x: number; y: number; z: number; t: number } | null = null;
   private label: HTMLDivElement | null = null;
+  /** Seconds of continuous vertical motion (drives the air pose). */
+  private airT = 0;
   private readonly height: number;
   private readonly radius: number;
   private wasPounding = false;
@@ -110,6 +115,9 @@ export class HeroView {
     const speed = prev ? Math.hypot(pos.x - prev.x, pos.z - prev.z) / dt : 0;
     const vy = prev ? (pos.y - prev.y) / dt : 0;
     this.last = { x: pos.x, y: pos.y, z: pos.z, t: now };
+    // Air pose only after a moment of real vertical motion: a stair step lifts the hero in a
+    // single frame, and that blip must not flash the jump pose.
+    this.airT = Math.abs(vy) > 0.5 ? this.airT + dt : 0;
     const m = this.mesh;
     m.position.set(pos.x, pos.y, pos.z);
     if (look.aim && (look.aim.x !== 0 || look.aim.z !== 0)) this.yaw = Math.atan2(look.aim.x, look.aim.z);
@@ -143,7 +151,7 @@ export class HeroView {
       {
         speed,
         vy,
-        grounded: Math.abs(vy) < 0.5,
+        grounded: this.airT < AIR_POSE_DELAY,
         attackT: look.attackT ?? 99,
         charging: look.spinCharge >= 0,
         rolling: look.rolling,
