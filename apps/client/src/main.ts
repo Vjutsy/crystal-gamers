@@ -236,6 +236,8 @@ function localHeroView(hero: HeroId): HeroView {
   silhouette.renderingGroupId = 1;
   silhouette.parent = view.mesh;
   silhouette.position.set(0, 0, 0);
+  // The capsule is hidden (the rig is drawn instead); its silhouette is not.
+  silhouette.isVisible = true;
   localHero = view;
   return view;
 }

@@ -1,6 +1,5 @@
 import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import { CreateCapsule } from "@babylonjs/core/Meshes/Builders/capsuleBuilder";
@@ -8,8 +7,8 @@ import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { type HeroId, heroes, standHeight, tuning, type Vec3 } from "@cg/shared";
-import { type BodyMats, buildBodyParts } from "./hero-body.ts";
 import { makeMaterial } from "./level-view.ts";
+import { buildHeroRig, type HeroRig, RigAnimator } from "./models/hero-model.ts";
 import { HeldWeapon } from "./weapon-view.ts";
 
 /** Feet-to-centre distance of a hero's capsule. */
@@ -41,17 +40,21 @@ export const HERO_PARTS_GROUP = 2;
 
 const labelLayer = document.getElementById("labels") as HTMLElement;
 
-/** A hero capsule with its pose effects and an optional nickname above the head. */
+/**
+ * A hero: an invisible capsule (the shape the see-through silhouette is drawn from) carrying
+ * the low-poly rig, its poses and effects, and an optional nickname above the head.
+ */
 export class HeroView {
   readonly mesh: Mesh;
   private mat: StandardMaterial;
+  private readonly rig: HeroRig;
+  private readonly anim: RigAnimator;
+  private last: { x: number; y: number; z: number; t: number } | null = null;
   private label: HTMLDivElement | null = null;
   private readonly height: number;
   private readonly radius: number;
   private wasPounding = false;
   private readonly weapon: HeldWeapon;
-  private readonly parts: Mesh[];
-  private readonly bodyMats: BodyMats;
   /** Last facing (yaw, radians): kept while there is no aim. */
   private yaw = 0;
   /** Shock ring of a slam landing (Rubfir): grows and fades. */
@@ -68,20 +71,17 @@ export class HeroView {
     this.mesh = CreateCapsule("hero", { height: this.height, radius: this.radius }, scene);
     this.mat = makeMaterial(scene, `hero-${hero}`, def.color);
     this.mesh.material = this.mat;
-    shadows.addShadowCaster(this.mesh);
-    const trimHex = Color3.FromHexString(def.color).scale(0.55).toHexString();
-    this.bodyMats = {
-      trim: makeMaterial(scene, `trim-${hero}`, trimHex),
-      eyeWhite: makeMaterial(scene, "eye-white", "#f2efe6"),
-      pupil: makeMaterial(scene, "pupil", "#1c1a1f"),
-    };
-    this.parts = buildBodyParts(scene, hero, this.mesh, this.height, this.radius, this.bodyMats);
-    for (const p of this.parts) shadows.addShadowCaster(p);
+    // The capsule itself is not drawn: it only gives the silhouette its shape.
+    this.mesh.isVisible = false;
+    this.rig = buildHeroRig(scene, hero, this.height);
+    this.rig.root.parent = this.mesh;
+    this.anim = new RigAnimator(this.rig);
+    for (const m of this.rig.meshes) shadows.addShadowCaster(m);
     const weaponMat = makeMaterial(scene, `weapon-${hero}`, "#b8b3a8");
     this.weapon = new HeldWeapon(scene, hero, weaponMat, this.radius);
     // Drawn after the see-through silhouette, so a hero's own hat or shield never counts as
     // something hiding the hero (they still hide behind walls: depth is kept, see main.ts).
-    for (const m of [...this.parts, ...this.weapon.root.getChildMeshes()]) {
+    for (const m of [...this.rig.meshes, ...this.weapon.root.getChildMeshes()]) {
       m.renderingGroupId = HERO_PARTS_GROUP;
     }
   }
@@ -103,6 +103,13 @@ export class HeroView {
   /** Squash while charging, ball while rolling, lying when downed, blinking when hurt. */
   update(look: HeroLook) {
     const { pos } = look;
+    // Speed from how far the hero moved since the last frame (drives the run cycle).
+    const now = performance.now() / 1000;
+    const prev = this.last;
+    const dt = prev ? Math.min(0.1, Math.max(1e-3, now - prev.t)) : 1 / 60;
+    const speed = prev ? Math.hypot(pos.x - prev.x, pos.z - prev.z) / dt : 0;
+    const vy = prev ? (pos.y - prev.y) / dt : 0;
+    this.last = { x: pos.x, y: pos.y, z: pos.z, t: now };
     const m = this.mesh;
     m.position.set(pos.x, pos.y, pos.z);
     if (look.aim && (look.aim.x !== 0 || look.aim.z !== 0)) this.yaw = Math.atan2(look.aim.x, look.aim.z);
@@ -132,6 +139,26 @@ export class HeroView {
       glow.set(0, 0, 0);
     }
     if (look.downed <= 0) m.position.y -= ((1 - m.scaling.y) * this.height) / 2;
+    this.anim.update(
+      {
+        speed,
+        vy,
+        grounded: Math.abs(vy) < 0.5,
+        attackT: look.attackT ?? 99,
+        charging: look.spinCharge >= 0,
+        rolling: look.rolling,
+        pounding: look.pounding ?? false,
+        dashing: (look.dash ?? 0) > 0,
+        downed: look.downed > 0,
+      },
+      dt,
+    );
+    // Charge, slam and dash glows show on the whole figure.
+    for (const mat of this.rig.materials) mat.emissiveColor.copyFrom(glow);
+    // Rolling: the curled-up hero tumbles along.
+    this.rig.root.rotation.x = look.rolling
+      ? (this.rig.root.rotation.x + speed * dt * 2.5) % (Math.PI * 2)
+      : 0;
     this.updateShock(look, pos);
     this.weapon.update(
       pos,
@@ -145,7 +172,7 @@ export class HeroView {
   /** Fades the whole hero (body and its parts). */
   setVisibility(v: number) {
     this.mesh.visibility = v;
-    for (const p of this.parts) p.visibility = v;
+    for (const p of this.rig.meshes) p.visibility = v;
   }
 
   get visibility(): number {
@@ -193,11 +220,12 @@ export class HeroView {
     this.setName(null);
     this.shock?.mesh.dispose();
     this.weapon.dispose();
-    for (const p of this.parts) p.dispose();
+    this.rig.root.dispose();
+    for (const m of this.rig.materials) {
+      m.diffuseTexture?.dispose();
+      m.dispose();
+    }
     this.mesh.dispose();
     this.mat.dispose();
-    this.bodyMats.trim.dispose();
-    this.bodyMats.eyeWhite.dispose();
-    this.bodyMats.pupil.dispose();
   }
 }
