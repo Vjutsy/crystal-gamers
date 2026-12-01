@@ -42,14 +42,17 @@ function play(world: PhysicsWorld, game: GameState, at: (t: number) => Inputs, t
 const up = { aimX: 0, aimZ: 1 };
 const gate = (z: number): Prop => ({ kind: "gate", id: "g", pos: { x: 0, y: 0, z } });
 
-describe("cracked wall: only Rubfir's heavy blows", () => {
+describe("cracked wall: Rubfir's heavy blow breaks it at once, anyone else in many blows", () => {
   for (const hero of HERO_IDS) {
     it(`${hero}`, () => {
       const { world, game } = setup([hero], [{ kind: "cracked", pos: { x: 0, y: 0, z: 1.6 } }]);
       play(world, game, () => ({}), 20);
-      // Swing for a while, then throw.
-      play(world, game, (i) => ({ a: { ...up, attack: i < 120, throw: i > 130 && i < 133 } }), 200);
-      expect(game.props[0]?.broken).toBe(hero === "rubfir");
+      // One blow: only Rubfir's breaks it.
+      play(world, game, (i) => ({ a: { ...up, attack: i < 2 } }), 30);
+      expect(game.props[0]?.broken, "after one blow").toBe(hero === "rubfir");
+      // Keep swinging: it gives way to anyone in the end (solo play must never get stuck).
+      play(world, game, (i) => ({ a: { ...up, attack: i < 600 } }), 600);
+      expect(game.props[0]?.broken, "after many blows").toBe(true);
     });
   }
 });

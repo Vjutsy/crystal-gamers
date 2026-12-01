@@ -108,6 +108,7 @@ export function stepRunners(
       const home = r.spawn === null ? undefined : spawns[r.spawn];
       if (
         home &&
+        k.respawns &&
         r.deadT >= k.respawnTime &&
         !standing.some((p) => dist2(p.feet, home) < k.noticeRadius ** 2)
       ) {

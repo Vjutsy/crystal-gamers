@@ -75,7 +75,25 @@ def watercolour(rng: np.random.Generator, base: np.ndarray, blot: float = 90, st
     return np.clip(img, 0, 1)
 
 
+def soften(img: np.ndarray, sigma: float = 3.0, contrast: float = 0.5) -> np.ndarray:
+    """Calms a texture for the eyes (playtest, 2026-12-01: "textures too sharp, eyes tire").
+
+    Pulls every pixel halfway to the texture's mean colour and blurs it with a periodic
+    Gaussian (in Fourier space), so the tile still wraps without a seam.
+    """
+    mean = img.reshape(-1, img.shape[-1]).mean(axis=0)
+    img = mean + (img - mean) * contrast
+    fy = np.fft.fftfreq(img.shape[0])[:, None]
+    fx = np.fft.fftfreq(img.shape[1])[None, :]
+    kernel = np.exp(-2 * (np.pi * sigma) ** 2 * (fx**2 + fy**2))
+    out = np.empty_like(img)
+    for c in range(img.shape[-1]):
+        out[..., c] = np.real(np.fft.ifft2(np.fft.fft2(img[..., c]) * kernel))
+    return out
+
+
 def save(name: str, img: np.ndarray):
+    img = soften(img)
     OUT.mkdir(parents=True, exist_ok=True)
     Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)).save(OUT / f"{name}.png", optimize=True)
     print("wrote", OUT / f"{name}.png")

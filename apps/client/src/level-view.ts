@@ -9,6 +9,7 @@ import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import type { Scene } from "@babylonjs/core/scene";
 import {
   type Booster,
+  CLIFF_FOOT,
   type Level,
   quatFromEulerDeg,
   type SolidStyle,
@@ -32,10 +33,27 @@ const TEXTURE_TILE: Record<SolidStyle, number> = {
   wood: 3,
 };
 
-function surfaceMaterial(scene: Scene, style: SolidStyle): StandardMaterial {
-  const m = makeMaterial(scene, `lvl-${style}`, "#ffffff");
-  const tex = new Texture(`${import.meta.env.BASE_URL}textures/${style}.png`, scene);
-  tex.anisotropicFilteringLevel = 8;
+/**
+ * One material per style and top height: the cliff shading darkens a block's sides by depth
+ * below its own top, so it needs that height (render/toon.ts). The texture is shared.
+ */
+function surfaceMaterial(
+  scene: Scene,
+  style: SolidStyle,
+  top: number | null,
+  textures: Map<SolidStyle, Texture>,
+) {
+  let tex = textures.get(style);
+  if (!tex) {
+    tex = new Texture(`${import.meta.env.BASE_URL}textures/${style}.png`, scene);
+    tex.anisotropicFilteringLevel = 8;
+    textures.set(style, tex);
+  }
+  // No top (walls, ramps): no cliff shading ("plain-" name; the shading needs "lvl-").
+  const m = new StandardMaterial(top === null ? `plain-${style}` : `lvl-${style}@${top}`, scene);
+  m.metadata = { cliffTop: top ?? 0 };
+  m.diffuseColor = Color3.White();
+  m.specularColor = new Color3(0.08, 0.08, 0.08);
   m.diffuseTexture = tex;
   return m;
 }
@@ -71,12 +89,21 @@ export function makeMaterial(scene: Scene, name: string, hex: string): StandardM
 
 /** Builds meshes from the same level data the physics uses, so what you see is what you collide with. */
 export function buildLevel(scene: Scene, level: Level, shadows: ShadowGenerator) {
-  const mats = new Map<SolidStyle, StandardMaterial>();
+  const mats = new Map<string, StandardMaterial>();
+  const textures = new Map<SolidStyle, Texture>();
   level.solids.forEach((s, i) => {
-    let mat = mats.get(s.style);
+    // Cliff shading only for ground: blocks that stand up from the cliff foot, whose sides are
+    // drops. Walls standing on a floor keep plain sides (dark, they read as pits), and so do
+    // tilted blocks (ramps), which have no single top. Every solid is turned around Y by the
+    // level's 45°, so only tilt counts.
+    const tilted = s.rot !== undefined && (s.rot[0] !== 0 || s.rot[2] !== 0);
+    const fromFoot = s.pos.y - s.size.y / 2 <= CLIFF_FOOT + 0.01;
+    const top = tilted || !fromFoot ? null : Math.round((s.pos.y + s.size.y / 2) * 100) / 100;
+    const key = `${s.style}@${top}`;
+    let mat = mats.get(key);
     if (!mat) {
-      mat = surfaceMaterial(scene, s.style);
-      mats.set(s.style, mat);
+      mat = surfaceMaterial(scene, s.style, top, textures);
+      mats.set(key, mat);
     }
     const box = CreateBox(
       `solid${i}`,

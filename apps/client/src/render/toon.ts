@@ -2,6 +2,7 @@ import type { Material } from "@babylonjs/core/Materials/material";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import { RegisterMaterialPlugin } from "@babylonjs/core/Materials/materialPluginManager";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 
 /**
  * Toon light (SPEC-0006): the diffuse light a StandardMaterial gathers (sun, sky, shadows) is
@@ -38,20 +39,29 @@ class ToonPlugin extends MaterialPluginBase {
       // plugin's code would land after "vec3 finalDiffuse=". CliffDepthPlugin only sets the
       // CLIFFDEPTH define.
       "!vec3 finalDiffuse=": `
-#ifdef CLIFFDEPTH
-        float cliffSide = 1.0 - abs(normalize(vNormalW).y);
-        float cliffH = clamp((vPositionW.y - (${cliffShade.seaY.toFixed(3)})) / ${cliffShade.fade.toFixed(3)}, 0.0, 1.0);
-        diffuseBase *= mix(1.0, mix(0.12, 1.0, cliffH * cliffH), smoothstep(0.4, 0.6, cliffSide));
-#endif
         diffuseBase=toonBands(diffuseBase);
+#ifdef CLIFFDEPTH
+        // Volume (playtest: "no sense of volume", "can't tell it's a hole"). On the sides of
+        // level blocks: a light lip right under the top edge, then the face darkens with depth
+        // below the block's own top, so a gap reads as a drop and a step as a wall. After the
+        // toon fold, so the fall stays a smooth gradient. On the tops: lower ground a touch
+        // darker (air between it and the camera).
+        float cliffSide = smoothstep(0.4, 0.6, 1.0 - abs(normalize(vNormalW).y));
+        float cliffBelow = max(cliffTop - vPositionW.y, 0.0);
+        // About as deep as a gap shows of its far wall from this camera (~1.5 m).
+        float cliffLip = 1.0 - smoothstep(0.08, 0.26, cliffBelow);
+        float cliffFall = mix(1.0, 0.05, smoothstep(0.2, 1.6, cliffBelow));
+        float cliffHigh = clamp((cliffTop - (${cliffShade.seaY.toFixed(3)})) / 16.0, 0.0, 1.0);
+        diffuseBase *= mix(mix(0.84, 1.0, cliffHigh), cliffFall + cliffLip * 0.8, cliffSide);
+#endif
         vec3 finalDiffuse=`,
     };
   }
 }
 
 /**
- * Cliff depth: the sides of level blocks darken towards the sea, so a gap in the path reads
- * at a glance as a drop into a dark chasm. Only level surfaces (materials named "lvl-…").
+ * Cliff depth: level block sides darken with depth below the block's top (material
+ * `metadata.cliffTop`), under a light lip. Only level surfaces (materials named "lvl-…").
  */
 class CliffDepthPlugin extends MaterialPluginBase {
   constructor(material: Material) {
@@ -67,11 +77,23 @@ class CliffDepthPlugin extends MaterialPluginBase {
     return "CliffDepthPlugin";
   }
 
-  // No code of its own: the CLIFFDEPTH define switches on the shading inside ToonPlugin's code.
+  // Its shading code lives inside ToonPlugin's (see there); this plugin brings the define
+  // and the block's top height.
+  override getUniforms() {
+    return {
+      ubo: [{ name: "cliffTop", size: 1, type: "float" }],
+      fragment: "#ifdef CLIFFDEPTH\nuniform float cliffTop;\n#endif",
+    };
+  }
+
+  override bindForSubMesh(uniformBuffer: UniformBuffer) {
+    const top = (this._material.metadata as { cliffTop?: number } | null)?.cliffTop ?? 0;
+    uniformBuffer.updateFloat("cliffTop", top);
+  }
 }
 
-/** Where the cliff shading fades to black (the sea) and over how many metres above it. */
-export const cliffShade = { seaY: -2.5, fade: 7 };
+/** The sea's height (tops near it are shaded as farther away); far below for a level with no sea. */
+export const cliffShade = { seaY: -2.5 };
 
 let registered = false;
 
