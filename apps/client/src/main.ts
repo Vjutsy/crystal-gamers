@@ -230,7 +230,9 @@ function localHeroView(hero: HeroId): HeroView {
   if (localHero?.hero === hero) return localHero;
   localHero?.dispose();
   const view = new HeroView(scene, shadows, hero);
-  const silhouette = view.mesh.clone("silhouette");
+  // Only the capsule: cloning its children too would copy the whole rig as a frozen,
+  // unanimated double that trails the hero.
+  const silhouette = view.mesh.clone("silhouette", null, true);
   silhouette.material = silhouetteMat;
   silhouette.renderingGroupId = 1;
   silhouette.parent = view.mesh;
