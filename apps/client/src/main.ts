@@ -3,6 +3,7 @@ import { Camera } from "@babylonjs/core/Cameras/camera";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Engine } from "@babylonjs/core/Engines/engine";
+import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
@@ -11,6 +12,9 @@ import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder";
 import { CreatePolyhedron } from "@babylonjs/core/Meshes/Builders/polyhedronBuilder";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
+import "@babylonjs/core/Meshes/instancedMesh";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
 import {
@@ -40,6 +44,7 @@ import { PropView } from "./prop-view.ts";
 import { Decor } from "./render/decor.ts";
 import { InkPage } from "./render/ink.ts";
 import { buildSea, DAYLIGHT } from "./render/look.ts";
+import { applyQuality, FpsWatch, loadQuality, type Quality, saveQuality } from "./render/quality.ts";
 import { cliffShade, registerToon } from "./render/toon.ts";
 import { type Frame, NetSession, type Session, SoloSession } from "./session.ts";
 import { SpiritViews } from "./spirit-view.ts";
@@ -95,7 +100,7 @@ sun.diffuse = Color3.FromHexString(look.sun.color);
 // The shadow map covers only the area around the camera (not the whole level), so its
 // texels stay small (~5 cm): across a 250 m level they were ~0.3 m and the toon light turned their
 // steps into jagged blocks (on the sea most of all). The sun follows the camera each frame.
-const SHADOW_REACH = 48;
+const SHADOW_REACH = 36;
 const SUN_BACK = 70;
 sun.autoUpdateExtends = false;
 sun.orthoLeft = -SHADOW_REACH;
@@ -114,6 +119,26 @@ const shadows = new ShadowGenerator(SHADOW_MAP, sun);
 shadows.usePercentageCloserFiltering = true;
 shadows.bias = 0.005;
 shadows.normalBias = 0.02;
+// Only casters near the camera go into the shadow map (SPEC-0006 step 6): the sun's box would
+// still clip the rest, but each of them was a draw call anyway. Refreshed a few times a second.
+const shadowFocus = new Vector3();
+let nearCasters: AbstractMesh[] = [];
+let nearCastersAge = Number.POSITIVE_INFINITY;
+const shadowMap = shadows.getShadowMap();
+if (shadowMap)
+  shadowMap.getCustomRenderList = (_layer, list) => {
+    if (!list) return null;
+    if (nearCastersAge++ < 10) return nearCasters;
+    nearCastersAge = 0;
+    const reach = SHADOW_REACH * 1.5;
+    nearCasters = list.filter((m) => {
+      const sphere = m.getBoundingInfo().boundingSphere;
+      const dx = sphere.centerWorld.x - shadowFocus.x;
+      const dz = sphere.centerWorld.z - shadowFocus.z;
+      return Math.hypot(dx, dz) - sphere.radiusWorld < reach;
+    });
+    return nearCasters;
+  };
 
 // --- Level: one data source for visuals and physics ------------------------------
 // Cliff sides darken down to the sea; a level with no sea keeps its blocks as they are.
@@ -126,26 +151,47 @@ const decor = new Decor(scene, level, look.sea ? look.sea.y : null);
 const spiritViews = new SpiritViews(scene);
 /** Static facts about the level's props, joined with their live state for the spirit hint. */
 const levelProps = level.props ?? [];
-new InkPage(scene, camera, look);
+const ink = new InkPage(scene, camera, look);
+// Quality (SPEC-0006 step 6): the player's choice, else "high" until the game proves too slow.
+const chosenQuality = loadQuality();
+let quality: Quality = chosenQuality ?? "high";
+const qualityParts = { engine, scene, shadows, ink, decor };
+applyQuality(quality, qualityParts);
+const fpsWatch = chosenQuality === null ? new FpsWatch() : null;
+const perf = new SceneInstrumentation(scene);
+perf.captureFrameTime = true;
+let showFps = new URLSearchParams(location.search).has("fps");
+// Draw calls are only counted once the frame is drawn.
+let lastDraws = 0;
+scene.onAfterRenderObservable.add(() => {
+  lastDraws = perf.drawCallsCounter.current;
+});
+let fpsT = 0;
 
 // --- Crystals ---------------------------------------------------------------------
 // Turquoise: one of the palette's two bright accents (the other is warm fire).
 const crystalMat = makeMaterial(scene, "crystal", "#3fd6c6");
 crystalMat.emissiveColor = Color3.FromHexString("#13544e");
+// Crystals are instances of one template (SPEC-0006 step 6): all of them in one draw call. The
+// template itself waits far below the world (instances of a hidden source would hide too).
 const crystalTemplate = CreatePolyhedron("crystal", { type: 1, size: 0.35 }, scene);
-crystalTemplate.scaling.y = 1.6;
 crystalTemplate.material = crystalMat;
-crystalTemplate.isVisible = false;
-const crystalMeshes = new Map<number, Mesh>();
-(level.crystals ?? []).forEach((pos, id) => {
-  const m = crystalTemplate.clone(`crystal${id}`);
-  m.isVisible = true;
-  m.position.set(pos.x, pos.y, pos.z);
+crystalTemplate.position.y = -1000;
+function crystalInstance(name: string): InstancedMesh {
+  const m = crystalTemplate.createInstance(name);
+  m.scaling.y = 1.6;
+  // A shadow map draws the instances it is given, not those of a source it is given.
   shadows.addShadowCaster(m);
+  return m;
+}
+const crystalMeshes = new Map<number, InstancedMesh>();
+(level.crystals ?? []).forEach((pos, id) => {
+  const m = crystalInstance(`crystal${id}`);
+  m.position.set(pos.x, pos.y, pos.z);
   crystalMeshes.set(id, m);
 });
 /** Meshes for crystals thrown out by hits, keyed by scattered id. */
-const scatteredMeshes = new Map<number, Mesh>();
+const scatteredMeshes = new Map<number, InstancedMesh>();
 
 // --- Training props (SPEC-0003): dummies and crates ------------------------------------
 const propViews = (level.props ?? []).map((p, i) => new PropView(scene, shadows, p, i));
@@ -162,7 +208,23 @@ let bossBannerT = 0;
 let lastBossMode = "";
 
 /** Boss health (and balance, while it flies) at the top of the screen during the fight. */
-/** The ♪ button and its panel: effects and music volume, and mute (also the M key). */
+/** Quality radio buttons in the settings panel. */
+function setupQualityPanel(q: Quality, onChange: (q: Quality) => void) {
+  for (const el of document.querySelectorAll<HTMLInputElement>('input[name="quality"]')) {
+    el.addEventListener("change", () => {
+      if (el.checked) onChange(el.value === "low" ? "low" : "high");
+    });
+  }
+  syncQualityPanel(q);
+}
+
+function syncQualityPanel(q: Quality) {
+  for (const el of document.querySelectorAll<HTMLInputElement>('input[name="quality"]')) {
+    el.checked = el.value === q;
+  }
+}
+
+/** The ⚙ button and its panel: effects and music volume, and mute (also the M key). */
 function setupAudioPanel(s: AudioSettings, onChange: (s: AudioSettings) => void) {
   const panel = $("audio-panel");
   $("audio-toggle").addEventListener("click", () => {
@@ -185,7 +247,7 @@ function syncAudioPanel(s: AudioSettings) {
   ($("vol-sfx") as HTMLInputElement).value = String(Math.round(s.sfx * 100));
   ($("vol-music") as HTMLInputElement).value = String(Math.round(s.music * 100));
   ($("vol-mute") as HTMLInputElement).checked = s.muted;
-  $("audio-toggle").textContent = s.muted ? "🔇" : "♪";
+  $("audio-toggle").textContent = s.muted ? "🔇" : "⚙";
 }
 
 /** "Spirits: 2 / 5 brought · 1 with you" for the first gate still shut (SPEC-0007). */
@@ -378,6 +440,18 @@ async function start() {
   const sound = new SoundDirector(level, audioSettings);
   sound.start();
   for (const ev of ["pointerdown", "keydown"]) window.addEventListener(ev, () => sound.start());
+  setupQualityPanel(quality, (q) => {
+    quality = q;
+    applyQuality(q, qualityParts);
+    saveQuality(q);
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.code !== "F3") return;
+    e.preventDefault();
+    showFps = !showFps;
+    $("fps").hidden = !showFps;
+  });
+  $("fps").hidden = !showFps;
   setupAudioPanel(audioSettings, (s) => {
     audioSettings = s;
     sound.apply(s);
@@ -407,6 +481,22 @@ async function start() {
     const { x, y, z } = f.me.pos;
     if (!f.myHero) return; // waiting for the first snapshot
     sound.frame(f, dt);
+    if (quality === "high" && fpsWatch?.tooSlow(dt)) {
+      quality = "low";
+      applyQuality(quality, qualityParts);
+      syncQualityPanel(quality);
+      $("status").textContent = tr.qualityLowered;
+    }
+    fpsT -= dt;
+    if (showFps && fpsT <= 0) {
+      fpsT = 0.5;
+      $("fps").textContent = tr.fps(
+        engine.getFps(),
+        perf.frameTimeCounter.lastSecAverage,
+        lastDraws,
+        scene.getActiveMeshes().length,
+      );
+    }
     const feetY = y - heroFeet(f.myHero);
 
     const me = localHeroView(f.myHero);
@@ -470,6 +560,7 @@ async function start() {
     Vector3.LerpToRef(camTarget, follow, 1 - 0.0001 ** dt, camTarget);
     camera.position.copyFrom(camTarget).addInPlace(camOffset);
     decor.update(camTarget, dt);
+    shadowFocus.copyFrom(camTarget);
     // The sun follows the camera, snapped to whole shadow-map texels in the light's own plane:
     // otherwise every shadow edge crawls by a fraction of a texel as the camera glides.
     const r = Math.round(Vector3.Dot(camTarget, sunRight) / SHADOW_TEXEL) * SHADOW_TEXEL;
@@ -492,7 +583,7 @@ async function start() {
       alive.add(c.id);
       let m = scatteredMeshes.get(c.id);
       if (!m) {
-        m = crystalTemplate.clone(`scattered${c.id}`);
+        m = crystalInstance(`scattered${c.id}`);
         scatteredMeshes.set(c.id, m);
       }
       m.position.set(c.pos.x, c.pos.y, c.pos.z);

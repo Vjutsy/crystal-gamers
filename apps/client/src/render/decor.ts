@@ -29,6 +29,7 @@ export class Decor {
     speed: number;
   }[] = [];
   private readonly flames: { mesh: Mesh; base: Vector3 }[] = [];
+  private grassMesh: Mesh | null = null;
   private t = 0;
 
   constructor(
@@ -46,6 +47,11 @@ export class Decor {
       this.stacks(level.solids, seaY, rng);
       this.makeGulls(rng);
     }
+  }
+
+  /** Quality (SPEC-0006 step 6): the grass cards go on "low". */
+  setGrass(on: boolean) {
+    this.grassMesh?.setEnabled(on);
   }
 
   /** Per frame: gulls wheel round the camera's target; flames flicker gently. */
@@ -125,6 +131,7 @@ export class Decor {
     });
     card.thinInstanceSetBuffer("matrix", buf, 16, true);
     card.receiveShadows = true;
+    this.grassMesh = card;
   }
 
   /** Two crossed cards with painted blades (alpha-tested), 0.6 m wide, 0.45 m tall. */
@@ -221,10 +228,12 @@ export class Decor {
         }
       }
     }
-    for (const m of kit.meshes) {
-      m.receiveShadows = true;
-      m.isPickable = false;
-    }
+    const flames = new Set(this.flames.map((f) => f.mesh));
+    mergeByMaterial(
+      kit.meshes.filter((m) => !flames.has(m)),
+      "decor",
+    );
+    for (const f of flames) f.isPickable = false;
   }
 
   // --- Far view ------------------------------------------------------------------------------
@@ -275,11 +284,7 @@ export class Decor {
       // A tuft of green on top.
       kit.add(kit.blob(rr * 1.6, 0.4, rr * 1.6), kit.paint("#6a7348"), root, 0, y, 0);
     }
-    for (const m of kit.meshes) {
-      m.isPickable = false;
-      m.receiveShadows = true;
-      m.freezeWorldMatrix();
-    }
+    mergeByMaterial(kit.meshes, "stacks");
   }
 
   private makeGulls(rng: () => number) {
@@ -305,6 +310,28 @@ export class Decor {
       });
     }
     for (const m of kit.meshes) m.isPickable = false;
+  }
+}
+
+/** Static meshes sharing a material become one mesh (fewer draw calls). */
+function mergeByMaterial(meshes: Mesh[], name: string) {
+  // Free every mesh from its parent first (keeping where it is): merging a group disposes its
+  // meshes, and a disposed parent would take a child of another group with it.
+  for (const m of meshes) m.setParent(null);
+  const groups = new Map<unknown, Mesh[]>();
+  for (const m of meshes) {
+    const list = groups.get(m.material) ?? [];
+    list.push(m);
+    groups.set(m.material, list);
+  }
+  let i = 0;
+  for (const list of groups.values()) {
+    const merged = list.length > 1 ? Mesh.MergeMeshes(list, true, true) : list[0];
+    if (!merged) continue;
+    merged.name = `${name}-${i++}`;
+    merged.isPickable = false;
+    merged.receiveShadows = true;
+    merged.freezeWorldMatrix();
   }
 }
 
