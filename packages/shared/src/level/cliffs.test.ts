@@ -36,6 +36,24 @@ describe("Cliffs over the sea", () => {
 });
 
 describe("Cliffs over the sea, in motion", () => {
+  it("lets Nevetes standing in the totem lane bat a bolt back and break the totem", () => {
+    const world = new PhysicsWorld(cliffsLevel);
+    const game = createGame(world, cliffsLevel, ["a"], ["nevetes"]);
+    game.enemies.length = 0;
+    const h = game.heroes.a;
+    const node = cliffsLevel.route?.nodes.find((n) => n.id === "lane");
+    if (!h || !node) throw new Error("setup");
+    const st = standHeight(heroTuning("nevetes"));
+    h.mover = { ...h.mover, pos: { x: node.pos.x, y: node.pos.y + st + 0.05, z: node.pos.z } };
+    // Aim up the lane (screen up).
+    const up = rotateY({ x: 0, y: 0, z: 1 }, SCREEN_YAW_DEG);
+    const totem = game.props.find((p) => p.kind === "totem");
+    for (let i = 0; i < 600 && !totem?.broken; i++) {
+      stepGame(world, game, { a: { ...NO_INPUT, aimX: up.x, aimZ: up.z } }, SIM_DT);
+    }
+    expect(totem?.broken).toBe(true);
+  });
+
   beforeAll(async () => {
     await initPhysics();
   });
@@ -54,6 +72,24 @@ describe("Cliffs over the sea, in motion", () => {
         top = Math.max(top, h.mover.pos.y - standHeight(heroTuning(hero)));
       }
       expect(top).toBeGreaterThan(1.9);
+    });
+
+    it(`${hero} waiting at the corridor's end is out of the totem's reach`, () => {
+      const world = new PhysicsWorld(cliffsLevel);
+      const game = createGame(world, cliffsLevel, ["a"], [hero]);
+      game.enemies.length = 0;
+      const h = game.heroes.a;
+      const node = cliffsLevel.route?.nodes.find((n) => n.id === "corridor-end");
+      if (!h || !node) throw new Error("setup");
+      const st = standHeight(heroTuning(hero));
+      h.mover = { ...h.mover, pos: { x: node.pos.x, y: node.pos.y + st + 0.05, z: node.pos.z } };
+      let hits = 0;
+      for (let i = 0; i < 600; i++) {
+        const ev = stepGame(world, game, { a: NO_INPUT }, SIM_DT);
+        hits += ev.filter((e) => e.type === "boltHit").length;
+      }
+      expect(hits).toBe(0);
+      expect(h.downed).toBe(0);
     });
 
     it(`the spring by the broken bridge throws ${hero} up onto the ledge`, () => {

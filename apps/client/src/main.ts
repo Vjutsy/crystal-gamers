@@ -73,11 +73,26 @@ hemi.diffuse = Color3.FromHexString(look.ambient.sky);
 hemi.groundColor = Color3.FromHexString(look.ambient.ground);
 const sunDir = new Vector3(look.sun.dir.x, look.sun.dir.y, look.sun.dir.z).normalize();
 const sun = new DirectionalLight("sun", sunDir, scene);
-sun.position = sunDir.scale(-60);
+sun.position = sunDir.scale(-70);
 sun.intensity = look.sun.intensity;
 sun.diffuse = Color3.FromHexString(look.sun.color);
+// The shadow map covers only the area around the camera (not the whole level), so its
+// texels stay small: across a 250 m level they were ~0.3 m and the toon light turned their
+// steps into jagged blocks (on the sea most of all). The sun follows the camera each frame.
+const SHADOW_REACH = 32;
+const SUN_BACK = 70;
+sun.autoUpdateExtends = false;
+sun.orthoLeft = -SHADOW_REACH;
+sun.orthoRight = SHADOW_REACH;
+sun.orthoTop = SHADOW_REACH;
+sun.orthoBottom = -SHADOW_REACH;
+sun.shadowMinZ = 1;
+sun.shadowMaxZ = SUN_BACK * 2;
 const shadows = new ShadowGenerator(2048, sun);
-shadows.useBlurExponentialShadowMap = true;
+// Soft-edged PCF; ESM lost every shadow once the map got this tight.
+shadows.usePercentageCloserFiltering = true;
+shadows.bias = 0.005;
+shadows.normalBias = 0.02;
 
 // --- Level: one data source for visuals and physics ------------------------------
 buildLevel(scene, level, shadows);
@@ -279,7 +294,8 @@ async function start() {
   else $("status").textContent = tr.solo;
   canvas.focus();
   // For poking at the game from the browser console (and automated checks) in ?debug mode.
-  if (new URLSearchParams(location.search).has("debug")) Object.assign(window, { cg: { session, world } });
+  if (new URLSearchParams(location.search).has("debug"))
+    Object.assign(window, { cg: { session, world, scene } });
 
   let acc = 0;
   const follow = Vector3.Zero();
@@ -336,6 +352,13 @@ async function start() {
     follow.set(x, feetY, z);
     Vector3.LerpToRef(camTarget, follow, 1 - 0.0001 ** dt, camTarget);
     camera.position.copyFrom(camTarget).addInPlace(camOffset);
+    // Snapped to a coarse grid so the shadow texels don't crawl while the camera glides.
+    const snap = (v: number) => Math.round(v * 4) / 4;
+    sun.position.set(
+      snap(camTarget.x) - sunDir.x * SUN_BACK,
+      snap(camTarget.y) - sunDir.y * SUN_BACK,
+      snap(camTarget.z) - sunDir.z * SUN_BACK,
+    );
 
     // Crystals: hide taken ones, sync thrown ones (they blink before vanishing).
     const spin = performance.now() / 600;

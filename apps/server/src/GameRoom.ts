@@ -85,6 +85,10 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.world = new PhysicsWorld(this.level);
     this.game = createGame(this.world, this.level, []);
     const state = new GameState();
+    // Counters must start at 0: an unset number counts up from NaN and goes over the wire as 0
+    // forever (round never changed, so clients missed "play again").
+    state.tick = 0;
+    state.round = 0;
     for (let i = 0; i < this.game.crystals.length; i++) state.taken.push(false);
     this.setState(state);
     this.patchRate = 1000 / PATCH_HZ;

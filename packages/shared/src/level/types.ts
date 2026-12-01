@@ -82,6 +82,8 @@ export interface Prop {
   id?: string;
   /** Plate / lever: the `id` of the gate it opens. */
   opens?: string;
+  /** Totem: how far its bolts fly, m (default: as far as `tuning.keys.boltLife` takes them). */
+  range?: number;
 }
 
 /** Where an enemy stands at the start (and comes back to after a while, SPEC-0004). */

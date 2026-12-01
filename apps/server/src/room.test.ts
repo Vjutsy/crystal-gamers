@@ -82,6 +82,13 @@ describe("game server", () => {
     for (const r of [host, guest, third]) await r.leave();
   });
 
+  it("starts its counters at zero, so they count up (a NaN goes over the wire as 0)", async () => {
+    const host = await new Client(URL).create(GAME_ROOM, { name: "Host" });
+    await waitFor(() => (host.state?.tick ?? 0) > 5);
+    expect(host.state.round).toBe(0);
+    await host.leave();
+  });
+
   it("applies numbered inputs, moves the hero and reports lastSeq", async () => {
     const room = await new Client(URL).create(GAME_ROOM, { name: "Runner" });
     await waitFor(() => me(room) !== undefined);
