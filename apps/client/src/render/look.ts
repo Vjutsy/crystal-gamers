@@ -18,7 +18,8 @@ export const DAYLIGHT: LevelLook = {
  * in is still falling (back to the last checkpoint).
  */
 export function buildSea(scene: Scene, y: number) {
-  const size = 600;
+  // Wide enough that its edge never shows, even from the highest ledges at the far end.
+  const size = 2400;
   const sea = CreateGround("sea", { width: size, height: size }, scene);
   sea.position.y = y;
   const mat = makeMaterial(scene, "sea", "#ffffff");

@@ -80,9 +80,9 @@ sun.position = sunDir.scale(-70);
 sun.intensity = look.sun.intensity;
 sun.diffuse = Color3.FromHexString(look.sun.color);
 // The shadow map covers only the area around the camera (not the whole level), so its
-// texels stay small: across a 250 m level they were ~0.3 m and the toon light turned their
+// texels stay small (~5 cm): across a 250 m level they were ~0.3 m and the toon light turned their
 // steps into jagged blocks (on the sea most of all). The sun follows the camera each frame.
-const SHADOW_REACH = 32;
+const SHADOW_REACH = 48;
 const SUN_BACK = 70;
 sun.autoUpdateExtends = false;
 sun.orthoLeft = -SHADOW_REACH;

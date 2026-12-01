@@ -9,7 +9,7 @@ import type { LevelLook } from "./types.ts";
  * fall off and you are back at the last checkpoint.
  *
  * Sections: 1 beach, 2 cliff path, 3 rockfall, 4 totem cave, 5 broken bridge, 6 old gates,
- * 7 summit and the Raven's arena.
+ * 7 summit, 8 tide stones, 9 monastery ruins, 10 windy terraces, 11 storm ridge and the Raven's arena.
  */
 const b = new LevelBuilder();
 
@@ -161,15 +161,146 @@ b.ground(8, 26, 166, 178, 5.2)
   .checkpoint("cp3", { x: 18, y: 5.2, z: 184 })
   .path("summit", "cp3");
 
-// --- 7. Summit: the last runners, a rock bridge, a checkpoint at the gate, the Raven -------
+// --- 7. Summit: the last runners, a rock bridge, a checkpoint -------------------------------
 b.runner({ x: 11, y: 5.2, z: 193 })
   .runner({ x: 22, y: 5.2, z: 196 })
   .crystalLine({ x: 10, y: 5.2, z: 190 }, { x: 24, y: 5.2, z: 190 }, 5)
   .ground(15, 19, 200, 206, 5.2)
   .checkpoint("cp4", { x: 17, y: 5.2, z: 203 })
   .path("summit", "cp4");
-const arena = b.arena({ x: 17, y: 5.2, z: 217 }, 9, 180);
-b.node("arena", { x: 17, y: 5.2, z: 217 }, "arena").path("cp4", "arena");
+
+// --- 8. Tide stones: down to the tide line, stones over the sea, a booster run ------------
+// Three rock shelves step down (one way), then stones over the water with crystals over the
+// gaps, a sandy shore with runners, and a booster along the shore over two spike strips.
+b.ground(13, 21, 206, 212, 4.2)
+  .ground(13, 21, 212, 218, 3.2)
+  .ground(10, 24, 218, 224, 2.2)
+  .node("tide-top", { x: 17, y: 2.2, z: 221 })
+  .path(
+    "cp4",
+    "tide-top",
+    [
+      { up: -1, across: 0 },
+      { up: -1, across: 0 },
+      { up: -1, across: 0 },
+    ],
+    { oneWay: true },
+  )
+  .ground(15.75, 18.25, 226.5, 229, 2.2)
+  .ground(15.75, 18.25, 231, 233.5, 2.2)
+  .ground(15.75, 18.25, 235.5, 238, 2.7)
+  .ground(15.75, 18.25, 240, 242.5, 2.2)
+  .crystalLine({ x: 17, y: 2.2, z: 225.25 }, { x: 17, y: 2.2, z: 243.5 }, 5)
+  .ground(10, 30, 244.5, 256, 2.2, "sand")
+  .node("shore", { x: 17, y: 2.2, z: 250 })
+  .path("tide-top", "shore", [
+    { up: 0, across: 2.5 },
+    { up: 0, across: 2 },
+    { up: 0.5, across: 2 },
+    { up: -0.5, across: 2 },
+    { up: 0, across: 2 },
+  ])
+  .runner({ x: 12, y: 2.2, z: 253 })
+  .runner({ x: 27, y: 2.2, z: 246 })
+  // The shore runs right: a booster, then two spike strips to jump.
+  .ground(30, 50, 248, 252, 2.2, "sand")
+  .object({ kind: "booster", pos: { x: 31.5, y: 2.2, z: 250 }, length: 2, width: 3, yaw: 90, speed: 14 })
+  .object({ kind: "spikes", pos: { x: 39, y: 2.2, z: 250 }, length: 1, width: 4, yaw: 90 })
+  .object({ kind: "spikes", pos: { x: 45, y: 2.2, z: 250 }, length: 1, width: 4, yaw: 90 })
+  .crystalLine({ x: 34, y: 2.2, z: 250 }, { x: 48, y: 2.2, z: 250 }, 5)
+  .ground(50, 58, 246, 258, 2.2, "sand")
+  .checkpoint("cp5", { x: 54, y: 2.2, z: 250 })
+  .path("shore", "cp5", [
+    { up: 0, across: 1.2 },
+    { up: 0, across: 1.2 },
+  ]);
+
+// --- 9. Monastery ruins: a crate barricade, a pack of runners, a second totem lane --------
+// Up the stairs into a walled courtyard (crates block the top of the stairs: break them or hop
+// over). Beyond it the same choice as the totem cave: Nevetes breaks the totem at the top of
+// the lane, everyone else takes the gallery on the right with a gap to jump.
+b.stairsUp(50, 56, 258, 2.2, 10, 0.2, 0.6)
+  .prop({ kind: "crate", pos: { x: 50.5, y: 4.2, z: 264.6 } })
+  .prop({ kind: "crate", pos: { x: 51.6, y: 4.2, z: 264.6 } })
+  .prop({ kind: "crate", pos: { x: 52.7, y: 4.2, z: 264.6 } })
+  .prop({ kind: "crate", pos: { x: 53.8, y: 4.2, z: 264.6 } })
+  .prop({ kind: "crate", pos: { x: 54.9, y: 4.2, z: 264.6 } })
+  .ground(40, 62, 264, 272, 4.2, "block")
+  .node("court", { x: 51, y: 4.2, z: 268 })
+  .path("cp5", "court")
+  .runner({ x: 44, y: 4.2, z: 268 })
+  .runner({ x: 58, y: 4.2, z: 267 })
+  .runner({ x: 48, y: 4.2, z: 270.5 })
+  .crystalLine({ x: 42, y: 4.2, z: 266 }, { x: 60, y: 4.2, z: 266 }, 5)
+  // The lane (walls on both sides, ruins mass on the left) and the totem at its top.
+  .ground(47, 54, 272, 292, 4.2, "block")
+  .wall(40, 47, 272, 292, 4.2, 5)
+  .wall(47, 49.5, 272, 290, 4.2, 5)
+  .wall(52.5, 54, 272, 290, 4.2, 5)
+  .wall(47, 50.35, 290, 291, 4.2, 5)
+  .wall(51.65, 54, 290, 291, 4.2, 5)
+  .prop({ kind: "totem", pos: { x: 51, y: 4.2, z: 290.5 }, yaw: 180, range: 17.5 })
+  .node("lane-bottom", { x: 51, y: 4.2, z: 274 })
+  .path("court", "lane-bottom")
+  .crystalLine({ x: 51, y: 4.2, z: 277 }, { x: 51, y: 4.2, z: 287 }, 4)
+  // The gallery: a gap halfway.
+  .ground(54, 62, 272, 280, 4.2, "block")
+  .ground(54, 62, 282.5, 292, 4.2, "block")
+  .wall(61, 62, 272, 292, 4.2, 5)
+  .node("gallery-bottom", { x: 57.5, y: 4.2, z: 275 })
+  .path("court", "gallery-bottom")
+  .node("gallery-end", { x: 57.5, y: 4.2, z: 288 })
+  .path("gallery-bottom", "gallery-end", [{ up: 0, across: 2.5 }])
+  .crystalLine({ x: 57.5, y: 4.2, z: 276 }, { x: 57.5, y: 4.2, z: 290 }, 3)
+  .ground(40, 62, 292, 300, 4.2, "block")
+  .node("ruins-top", { x: 51, y: 4.2, z: 296 })
+  .key("lane-bottom", "ruins-top", "nevetes")
+  .path("gallery-end", "ruins-top")
+  .checkpoint("cp6", { x: 56, y: 4.2, z: 297 })
+  .path("ruins-top", "cp6");
+
+// --- 10. Windy terraces: two springs up the cliff, runners on the middle terrace ----------
+// Each spring stands 2 m before a 4.2 m rock face and throws the hero over its edge, the same
+// set-up as the spring by the broken bridge.
+b.object({ kind: "spring", pos: { x: 60, y: 4.2, z: 296 }, power: 22, push: { x: 7, z: 0 } })
+  .ground(62, 78, 292, 316, 8.4)
+  .node("terrace-b", { x: 70, y: 8.4, z: 300 })
+  .path("cp6", "terrace-b", [], { oneWay: true, length: 20 })
+  .runner({ x: 66, y: 8.4, z: 306 })
+  .runner({ x: 75, y: 8.4, z: 310 })
+  .crystalLine({ x: 64, y: 8.4, z: 294 }, { x: 76, y: 8.4, z: 294 }, 4)
+  .object({ kind: "spring", pos: { x: 70, y: 8.4, z: 314 }, power: 22, push: { x: 0, z: 7 } })
+  .ground(62, 78, 316, 328, 12.6)
+  .node("terrace-c", { x: 70, y: 12.6, z: 320 })
+  .path("terrace-b", "terrace-c", [], { oneWay: true, length: 16 })
+  .checkpoint("cp7", { x: 65, y: 12.6, z: 324 })
+  .path("terrace-c", "cp7");
+
+// --- 11. Storm ridge: a narrow crest with gaps, up to the Raven's arena -------------------
+b.ground(69, 71, 328, 336, 12.6)
+  .node("ridge-start", { x: 70, y: 12.6, z: 332 })
+  .path("terrace-c", "ridge-start")
+  .ground(69, 71, 338, 346, 13.1)
+  .ground(69, 71, 348, 354, 12.6)
+  .ground(65, 75, 354, 362, 12.6)
+  .object({ kind: "spikes", pos: { x: 70, y: 12.6, z: 358 }, length: 1.2, width: 3, yaw: 0 })
+  .runner({ x: 73, y: 12.6, z: 360 })
+  .node("ridge-mid", { x: 67, y: 12.6, z: 358 })
+  .path("ridge-start", "ridge-mid", [
+    { up: 0.5, across: 2 },
+    { up: -0.5, across: 2 },
+  ])
+  .crystalLine({ x: 70, y: 12.6, z: 330 }, { x: 70, y: 12.6, z: 352 }, 6)
+  .ground(69, 71, 364.5, 372, 12.6)
+  .ground(67, 73, 374, 381, 12.6)
+  .crystalLine({ x: 70, y: 12.6, z: 365 }, { x: 70, y: 12.6, z: 371 }, 3)
+  .checkpoint("cp8", { x: 70, y: 12.6, z: 377 })
+  .path("ridge-mid", "cp8", [
+    { up: 0, across: 2.5 },
+    { up: 0, across: 2 },
+  ]);
+const arena = b.arena({ x: 70, y: 12.6, z: 392 }, 9, 180);
+b.node("arena", { x: 70, y: 12.6, z: 392 }, "arena").path("cp8", "arena");
 
 /** Dawn over the sea: a low warm sun from the right, cool blue-violet shadows, peach haze. */
 const dawn: LevelLook = {
