@@ -8,7 +8,9 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { type HeroId, heroes, standHeight, tuning, type Vec3 } from "@cg/shared";
 import { makeMaterial } from "./level-view.ts";
-import { buildHeroRig, type HeroRig, RigAnimator } from "./models/hero-model.ts";
+import { applyPose, buildHeroRig, type HeroRig, placeRoot } from "./models/hero-model.ts";
+import { PoseState, poseFor } from "./models/pose.ts";
+import type { Dust } from "./render/dust.ts";
 import { HeldWeapon } from "./weapon-view.ts";
 
 /** Feet-to-centre distance of a hero's capsule. */
@@ -48,10 +50,22 @@ const labelLayer = document.getElementById("labels") as HTMLElement;
  * the low-poly rig, its poses and effects, and an optional nickname above the head.
  */
 export class HeroView {
+  /** Shared dust puffs for landings, sharp turns and reappearing (set once by main.ts). */
+  static dust: Dust | null = null;
   readonly mesh: Mesh;
   private mat: StandardMaterial;
   private readonly rig: HeroRig;
-  private readonly anim: RigAnimator;
+  private readonly poseState: PoseState;
+  /** Clocks for the pose (SPEC-0009): seconds since each thing happened (big = long ago). */
+  private since = { hurt: 99, up: 99, land: 99, jump: 99, airJump: 99, idle: 0 };
+  private landImpact = 0;
+  /** Lowest vertical speed of the current fall (how hard the landing will be). */
+  private fallVy = 0;
+  private prevLook: { downed: number; invuln: number; vy: number; air: boolean } | null = null;
+  private won = false;
+  private rollAngle = 0;
+  private runDir: number | null = null;
+  private turnCd = 0;
   private last: { x: number; y: number; z: number; t: number } | null = null;
   private label: HTMLDivElement | null = null;
   /** Seconds of continuous vertical motion (drives the air pose). */
@@ -80,7 +94,7 @@ export class HeroView {
     this.mesh.isVisible = false;
     this.rig = buildHeroRig(scene, hero, this.height);
     this.rig.root.parent = this.mesh;
-    this.anim = new RigAnimator(this.rig);
+    this.poseState = new PoseState(hero);
     for (const m of this.rig.meshes) shadows.addShadowCaster(m);
     const weaponMat = makeMaterial(scene, `weapon-${hero}`, "#b8b3a8");
     this.weapon = new HeldWeapon(scene, hero, weaponMat, this.radius);
@@ -105,6 +119,15 @@ export class HeroView {
     if (this.label.textContent !== name) this.label.textContent = name;
   }
 
+  private feet(pos: Vec3): Vec3 {
+    return { x: pos.x, y: pos.y - this.height / 2, z: pos.z };
+  }
+
+  /** The level is beaten: the hero strikes its victory pose (SPEC-0009). */
+  setWon(won: boolean) {
+    this.won = won;
+  }
+
   /** Squash while charging, ball while rolling, lying when downed, blinking when hurt. */
   update(look: HeroLook) {
     const { pos } = look;
@@ -125,8 +148,6 @@ export class HeroView {
     const glow = this.mat.emissiveColor;
     if (look.downed > 0) {
       m.scaling.set(1, 1, 1);
-      m.rotation.z = Math.PI / 2;
-      m.position.y = pos.y - this.height / 2 + this.radius;
       glow.set(0, 0, 0);
     } else if (look.spinCharge >= 0) {
       const lvl = Math.min(3, 1 + Math.floor(look.spinCharge / tuning.spinDash.levelTime));
@@ -146,27 +167,75 @@ export class HeroView {
       m.scaling.set(1, 1, 1);
       glow.set(0, 0, 0);
     }
-    if (look.downed <= 0) m.position.y -= ((1 - m.scaling.y) * this.height) / 2;
-    this.anim.update(
+    m.position.y -= ((1 - m.scaling.y) * this.height) / 2;
+
+    // What just happened, for the pose: hit, got up, took off, landed, jumped in mid-air.
+    const grounded = this.airT < AIR_POSE_DELAY;
+    const before = this.prevLook;
+    const sn = this.since;
+    for (const k of ["hurt", "up", "land", "jump", "airJump"] as const) sn[k] = Math.min(99, sn[k] + dt);
+    sn.idle = speed < 0.3 && grounded ? sn.idle + dt : 0;
+    if (before) {
+      if (look.invuln > before.invuln + 0.2 && look.downed <= 0) sn.hurt = 0;
+      if (before.downed > 0 && look.downed <= 0) sn.up = 0;
+      if (!before.air && !grounded && vy > 2) sn.jump = 0;
+      if (before.air && !grounded && vy > before.vy + 4 && vy > 3) sn.airJump = 0;
+      if (before.air && grounded) {
+        sn.land = 0;
+        this.landImpact = Math.min(1, Math.max(0, -this.fallVy / 18));
+        if (this.landImpact > 0.3) HeroView.dust?.burst(this.feet(pos), Math.round(4 + 6 * this.landImpact));
+      }
+    }
+    this.fallVy = grounded ? 0 : Math.min(this.fallVy, vy);
+    // A sharp turn at speed kicks up a little dust behind the feet: the heading of the last
+    // moment (smoothed) and the heading now differ a lot.
+    this.turnCd = Math.max(0, this.turnCd - dt);
+    if (prev && grounded && speed > 4) {
+      const dir = Math.atan2(pos.x - prev.x, pos.z - prev.z);
+      if (this.runDir === null) this.runDir = dir;
+      const diff = Math.atan2(Math.sin(dir - this.runDir), Math.cos(dir - this.runDir));
+      if (Math.abs(diff) > 1.2 && this.turnCd === 0) {
+        HeroView.dust?.burst(this.feet(pos), 3, 1, 0.25);
+        this.turnCd = 0.3;
+      }
+      this.runDir += diff * Math.min(1, dt * 8);
+    } else this.runDir = null;
+    // Back on a checkpoint (a jump of several metres in one frame): a puff where it appears.
+    if (prev && Math.hypot(pos.x - prev.x, pos.y - prev.y, pos.z - prev.z) > 3)
+      HeroView.dust?.burst(this.feet(pos), 10, 2.2, 0.45);
+    this.prevLook = { downed: look.downed, invuln: look.invuln, vy, air: !grounded };
+
+    const pose = poseFor(
+      this.poseState,
       {
+        hero: this.hero,
         speed,
         vy,
-        grounded: this.airT < AIR_POSE_DELAY,
+        grounded,
         attackT: look.attackT ?? 99,
         charging: look.spinCharge >= 0,
         rolling: look.rolling,
         pounding: look.pounding ?? false,
         dashing: (look.dash ?? 0) > 0,
         downed: look.downed > 0,
+        hurtT: sn.hurt,
+        upT: sn.up,
+        landT: sn.land,
+        landImpact: this.landImpact,
+        jumpT: sn.jump,
+        airJumpT: sn.airJump,
+        idleT: sn.idle,
+        won: this.won,
       },
       dt,
     );
+    applyPose(this.rig, pose, this.poseState.time);
     // Charge, slam and dash glows show on the whole figure.
-    for (const mat of this.rig.materials) mat.emissiveColor.copyFrom(glow);
-    // Rolling: the curled-up hero tumbles along.
-    this.rig.root.rotation.x = look.rolling
-      ? (this.rig.root.rotation.x + speed * dt * 2.5) % (Math.PI * 2)
-      : 0;
+    for (const mat of this.rig.materials)
+      if (mat.name !== `${this.hero}-star`) mat.emissiveColor.copyFrom(glow);
+    // Rolling: the curled-up hero tumbles along; a somersault flips it; lying tips it back.
+    this.rollAngle = look.rolling ? (this.rollAngle + speed * dt * 2.5) % (Math.PI * 2) : 0;
+    placeRoot(this.rig, pose, this.radius, this.rollAngle);
     this.updateShock(look, pos);
     this.weapon.update(
       pos,

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Crystal Gamers — пози героїв</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #2b2520;
+        font-family: system-ui, sans-serif;
+        color: #f3e9d8;
+      }
+      #view {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      #moves {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 14px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+      }
+      #moves button {
+        font: inherit;
+        font-size: 14px;
+        padding: 6px 11px;
+        border-radius: 8px;
+        border: 1px solid #5a4d42;
+        background: #3a312b;
+        color: inherit;
+        cursor: pointer;
+      }
+      #moves button.on {
+        background: #3fb8ac;
+        border-color: #3fb8ac;
+        color: #1c1816;
+      }
+      #title {
+        position: fixed;
+        top: 12px;
+        left: 16px;
+        font-size: 18px;
+      }
+      #title small {
+        display: block;
+        opacity: 0.7;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="title">Пози героїв<small>Обери рух — він повторюється по колу. Миша — обертати камеру. <code>?hero=erl</code> — один герой зблизька.</small></div>
+    <div id="moves"></div>
+    <script type="module" src="/src/gallery.ts"></script>
+  </body>
+</html>
