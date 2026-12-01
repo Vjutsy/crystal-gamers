@@ -233,6 +233,7 @@ export function buildCheckpoints(scene: Scene, level: Level, shadows: ShadowGene
     k.add(k.box(0.22, 0.32, 0.22), glass, lamp, 0, 0, 0);
     const flame = k.add(k.blob(0.07, 0.12, 0.07), k.paint("#000000", "#ff8c32"), lamp, 0, -0.04, 0);
     flame.setEnabled(false);
+    const flameSize = flame.scaling.clone();
     for (const m of k.meshes) {
       m.receiveShadows = true;
       if (m.material !== glass) shadows.addShadowCaster(m);
@@ -245,7 +246,7 @@ export function buildCheckpoints(scene: Scene, level: Level, shadows: ShadowGene
         if (active) {
           const t = performance.now() / 1000 + i;
           const s = 1 + Math.sin(t * 3.1) * 0.08 + Math.sin(t * 5.3) * 0.04;
-          flame.scaling.set(s, s * 1.1, s);
+          flame.scaling.set(flameSize.x * s, flameSize.y * s * 1.1, flameSize.z * s);
         }
       },
     });

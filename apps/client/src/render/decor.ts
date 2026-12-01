@@ -28,7 +28,7 @@ export class Decor {
     radius: number;
     speed: number;
   }[] = [];
-  private readonly flames: Mesh[] = [];
+  private readonly flames: { mesh: Mesh; base: Vector3 }[] = [];
   private t = 0;
 
   constructor(
@@ -64,10 +64,10 @@ export class Decor {
       if (l) l.rotation.z = 0.25 + flap;
       if (r) r.rotation.z = -0.25 - flap;
     }
-    this.flames.forEach((f, i) => {
-      // Slow and soft: a breathing flame, not a strobe.
+    this.flames.forEach(({ mesh, base }, i) => {
+      // Slow and soft: a breathing flame, not a strobe. (Scales the blob's own size.)
       const s = 1 + Math.sin(this.t * 3.1 + i * 1.3) * 0.08 + Math.sin(this.t * 5.3 + i) * 0.04;
-      f.scaling.set(s, s * 1.1, s);
+      mesh.scaling.set(base.x * s, base.y * s * 1.1, base.z * s);
     });
   }
 
@@ -209,7 +209,7 @@ export class Decor {
             kit.add(kit.box(0.03, 0.36, 0.03), iron, root, bx, 1.72, bz);
           kit.add(kit.cyl(0.02, 0.2, 0.14, 4), iron, root, 0, 1.97, 0);
           const flame = kit.add(kit.blob(0.07, 0.12, 0.07), fire, root, 0, 1.7, 0);
-          this.flames.push(flame);
+          this.flames.push({ mesh: flame, base: flame.scaling.clone() });
         } else {
           // A standing stone with a carved knot band.
           const h = 1.2 + rng() * 0.7;
