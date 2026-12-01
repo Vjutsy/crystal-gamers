@@ -84,6 +84,19 @@ export const tuning = {
   },
   /** Level keys (SPEC-0003 step 4). */
   /** Spirits (SPEC-0007): bring enough to the glowing gate at the end of each part. */
+  /** First-time hints next to new things in the level (SPEC-0008). */
+  lessons: {
+    /** m (on the ground plane) within which a new thing's hint appears */
+    radius: 7,
+    /** m the hint stays while you linger, once shown */
+    keepRadius: 9,
+    /** m above or below that still counts (not another tier of the cliff) */
+    height: 4,
+    /** s on screen after which a hint with nothing to do (a spring, spikes) counts as learned */
+    passiveTime: 4,
+    /** s on screen after which any hint counts as learned, used or not */
+    maxShow: 20,
+  },
   spirits: {
     /** Spirits a gate needs before it opens */
     perGate: 5,

@@ -10,6 +10,7 @@ export * from "./input.ts";
 export * from "./level/builder.ts";
 export * from "./level/cliffs.ts";
 export * from "./level/hint.ts";
+export * from "./level/lessons.ts";
 export * from "./level/levels.ts";
 export * from "./level/orient.ts";
 export * from "./level/test-level.ts";

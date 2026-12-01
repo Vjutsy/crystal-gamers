@@ -48,6 +48,7 @@ import { applyQuality, FpsWatch, loadQuality, type Quality, saveQuality } from "
 import { cliffShade, registerToon } from "./render/toon.ts";
 import { type Frame, NetSession, type Session, SoloSession } from "./session.ts";
 import { SpiritViews } from "./spirit-view.ts";
+import { ControlsHint, resetLessons, Tutorial } from "./tutorial.ts";
 import { WayArrow } from "./way-arrow.ts";
 import { ThrownWeapon } from "./weapon-view.ts";
 
@@ -415,7 +416,9 @@ blob.material = blobMat;
 /** Other players' heroes (online only), keyed by session id. */
 const remoteViews = new Map<string, HeroView>();
 
-$("hint").textContent = tr.hint;
+const controlsHint = new ControlsHint($("hint"));
+if (new URLSearchParams(location.search).has("lessons")) resetLessons();
+const tutorial = new Tutorial(level, scene, canvas);
 bindKeyboard(window);
 bindMouse(canvas);
 canvas.focus();
@@ -520,6 +523,8 @@ async function start() {
     );
     spiritViews.update(f.spirits, dt);
     updateSpiritHud(f, liveProps);
+    tutorial.update(f, dt);
+    controlsHint.update(dt);
     me.setName(f.myName);
     me.placeLabel(canvas);
 
