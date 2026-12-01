@@ -8,6 +8,7 @@ import {
   type GameState,
   type HeroId,
   type HeroState,
+  type HeroStats,
   heroes,
   heroTuning,
   type InputFrame,
@@ -36,6 +37,8 @@ export interface Frame {
   /** Our player id (who spirits follow, SPEC-0007). */
   myId: string;
   myName: string | null;
+  /** Everyone in the game with their running totals, for the results screen (SPEC-0008). */
+  team: { name: string | null; hero: HeroId; me: boolean; stats: HeroStats }[];
   crystals: number;
   /** Seconds until our guard is back (0 = up). */
   guard: number;
@@ -167,6 +170,7 @@ export class SoloSession implements Session {
         stuck: p.phase === "stuck",
       })),
       myName: null,
+      team: [{ name: null, hero: h.hero, me: true, stats: { ...h.stats } }],
       crystals: h.crystals,
       guard: h.guard,
       taken: (id) => g.crystals.find((c) => c.id === id)?.taken ?? false,
@@ -417,6 +421,12 @@ export class NetSession implements Session {
       },
       myId: this.net.sessionId,
       myName: me?.name ?? null,
+      team: [...(s?.players ?? new Map()).entries()].map(([id, p]) => ({
+        name: p.name,
+        hero: p.hero,
+        me: id === this.net.sessionId,
+        stats: p.stats,
+      })),
       crystals: me?.crystals ?? 0,
       guard: me?.guard ?? 0,
       taken: (id) => s?.taken[id] ?? false,

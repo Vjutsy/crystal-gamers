@@ -18,6 +18,7 @@ import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
 import {
+  BossTips,
   type HeroId,
   heroes,
   initPhysics,
@@ -209,6 +210,7 @@ const ravenView = level.arena ? new RavenView(scene, shadows, level.arena) : nul
 /** Seconds the "defeated" banner stays up. */
 let bossBannerT = 0;
 let lastBossMode = "";
+const bossTips = new BossTips();
 
 /** Boss health (and balance, while it flies) at the top of the screen during the fight. */
 /** Quality radio buttons in the settings panel. */
@@ -274,6 +276,8 @@ function updateSpiritHud(f: Frame, props: { kind: string; part?: number; broken:
 
 function updateBossHud(b: Frame["boss"], dt: number) {
   const box = $("boss");
+  // Fed every frame (also while waiting), so a wipe starts the tips over.
+  const tip = b ? bossTips.update({ mode: b.mode, phase: b.phase, diving: b.diveTo !== null }, dt) : null;
   if (b && b.mode === "dead" && lastBossMode !== "dead" && lastBossMode !== "") bossBannerT = 3;
   lastBossMode = b?.mode ?? "";
   bossBannerT = Math.max(0, bossBannerT - dt);
@@ -281,6 +285,9 @@ function updateBossHud(b: Frame["boss"], dt: number) {
   box.hidden = !fighting && bossBannerT <= 0;
   if (box.hidden || !b) return;
   $("boss-name").textContent = fighting ? tr.boss : tr.bossDown;
+  $("boss-tip").textContent = tip ? tr.bossTips[tip] : "";
+  // The name is big while the fight's opening tip is up: this is the boss.
+  $("boss-name").classList.toggle("big", tip === "start");
   $("boss-hp").style.width = `${(100 * b.hp) / Math.max(1, b.maxHp)}%`;
   const bal = $("boss-balance");
   (bal.parentElement as HTMLElement).hidden = !fighting;
@@ -309,6 +316,9 @@ function updateDone(f: Frame, session: Session) {
   $("done-title").textContent = tr.done.title;
   $("done-time").textContent = tr.done.time(time);
   $("done-crystals").textContent = tr.done.crystals(picked, total);
+  const spirits = f.spirits.filter((s) => s.state === "delivered").length;
+  $("done-spirits").textContent = f.spirits.length > 0 ? tr.done.spirits(spirits, f.spirits.length) : "";
+  fillTeam(f.team);
   const again = $("done-again") as HTMLButtonElement;
   again.textContent = tr.done.again;
   again.onclick = () => {
@@ -322,6 +332,40 @@ function updateDone(f: Frame, session: Session) {
     url.searchParams.delete("room");
     location.href = url.toString();
   };
+}
+
+/** Results table (SPEC-0008): who fell, who was knocked out, who got friends back up. */
+function fillTeam(team: Frame["team"]) {
+  const table = $("done-team");
+  table.replaceChildren();
+  const row = (cells: string[], head: boolean, me = false) => {
+    const tr = document.createElement("tr");
+    if (me) tr.className = "me";
+    for (const c of cells) {
+      const cell = document.createElement(head ? "th" : "td");
+      cell.textContent = c;
+      tr.appendChild(cell);
+    }
+    table.appendChild(tr);
+  };
+  row(tr.done.cols, true);
+  const nameOf = (m: Frame["team"][number]) => (m.me ? tr.done.you : (m.name ?? ""));
+  for (const m of team) {
+    row(
+      [
+        nameOf(m),
+        heroes[m.hero].name,
+        String(m.stats.falls),
+        String(m.stats.knockouts),
+        String(m.stats.revives),
+      ],
+      false,
+      m.me && team.length > 1,
+    );
+  }
+  // The rescuer gets a word only in co-op, and only if someone actually helped.
+  const best = team.length > 1 ? [...team].sort((a, b) => b.stats.revives - a.stats.revives)[0] : undefined;
+  $("done-best").textContent = best && best.stats.revives > 0 ? tr.done.best(nameOf(best)) : "";
 }
 
 /** Runners (SPEC-0004), by id. */

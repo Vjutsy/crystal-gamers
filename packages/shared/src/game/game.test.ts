@@ -146,4 +146,11 @@ describe("checkpoints and pits", () => {
     expect(respawn).toBeGreaterThan(0);
     expect(log[respawn]?.z).toBeCloseTo(10, 1);
   });
+
+  it("counts each fall for the results screen (SPEC-0008)", () => {
+    const { world, game } = setup([]);
+    play(world, game, () => ({ ...NO_INPUT, moveZ: 1 }), 400);
+    expect(game.heroes[ME]?.stats.falls).toBeGreaterThanOrEqual(1);
+    expect(game.heroes[ME]?.stats.knockouts).toBe(0);
+  });
 });

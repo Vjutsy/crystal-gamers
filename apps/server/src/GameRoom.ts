@@ -229,6 +229,9 @@ export class GameRoom extends Room<{ state: GameState }> {
     p.crystals = h.crystals;
     p.invuln = h.invuln;
     p.guard = h.guard;
+    p.falls = h.stats.falls;
+    p.knockouts = h.stats.knockouts;
+    p.revives = h.stats.revives;
     p.downed = h.downed;
     p.interactHeld = h.interactHeld;
     p.aimX = h.weapon.aim.x;

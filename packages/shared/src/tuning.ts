@@ -181,6 +181,8 @@ export const tuning = {
   },
   /** The Raven Sorcerer (SPEC-0004). */
   boss: {
+    /** s a boss-fight tip stays under the health bar (SPEC-0008) */
+    tipTime: 5,
     /** Health solo; ×hpScale[players − 1] with more heroes */
     baseHp: 60,
     hpScale: [1, 1.5, 2, 2.5],

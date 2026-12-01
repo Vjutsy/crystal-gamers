@@ -86,6 +86,8 @@ describe("game server", () => {
     const host = await new Client(URL).create(GAME_ROOM, { name: "Host" });
     await waitFor(() => (host.state?.tick ?? 0) > 5);
     expect(host.state.round).toBe(0);
+    // Results counters (SPEC-0008) go over the wire from the start.
+    expect(me(host)).toMatchObject({ falls: 0, knockouts: 0, revives: 0 });
     await host.leave();
   });
 
