@@ -130,6 +130,12 @@ export class RavenView {
     // Heavy planks, same wood as the level's bridges.
     this.gate.material = kit.textured("wood", "#c9ae8c", 0.5);
     shadows.addShadowCaster(this.gate);
+    // Hidden until the first snapshot places it: otherwise the Raven sits at the world's origin
+    // (the start of the level) behind the lobby.
+    this.root.setEnabled(false);
+    this.shadow.setEnabled(false);
+    this.marker.setEnabled(false);
+    this.gate.setEnabled(false);
   }
 
   update(b: BossSnap, dt: number) {
