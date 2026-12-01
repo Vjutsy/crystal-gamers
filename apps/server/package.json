@@ -9,7 +9,8 @@
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json",
     "bench": "tsx src/bench.ts",
-    "bench:boss": "tsx src/bench-boss.ts"
+    "bench:boss": "tsx src/bench-boss.ts",
+    "report": "tsx src/report.ts"
   },
   "dependencies": {
     "@cg/shared": "workspace:*",
