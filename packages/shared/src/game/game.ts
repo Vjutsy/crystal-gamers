@@ -55,6 +55,11 @@ export interface HeroState {
   /** Seconds of invulnerability left after a hit. */
   invuln: number;
   /**
+   * Guard (balance pass, 2026-12-01): with no crystals, a hit uses up the guard instead of
+   * downing the hero. Seconds until it is back; 0 = it is up.
+   */
+  guard: number;
+  /**
    * > 0 while lying down after a hit with no crystals (0 = standing).
    * Counts down; in co-op it stops at a tiny value until a teammate revives the hero
    * or the whole team is down.
@@ -109,6 +114,8 @@ export interface GameState {
 export type GameEvent =
   | { type: "pickup"; hero: string }
   | { type: "hit"; hero: string; lost: number }
+  /** A hit with no crystals, taken by the guard. */
+  | { type: "guard"; hero: string }
   | { type: "downed"; hero: string }
   | { type: "respawn"; hero: string }
   | { type: "revive"; hero: string; by: string }
@@ -124,7 +131,8 @@ export type GameEvent =
 
 /**
  * A hazard touched the hero: crystals fly out and the hero is knocked back along `push`,
- * or, with no crystals left, the hero goes down. Shared by spikes and totem bolts.
+ * or, with no crystals left, the guard takes the hit (same knockback); with neither, the hero
+ * goes down. Shared by spikes, totem bolts, runners and the boss.
  */
 export function hurtHero(
   game: GameState,
@@ -135,10 +143,16 @@ export function hurtHero(
   events: GameEvent[],
 ) {
   if (h.invuln > 0 || h.downed > 0) return;
-  if (h.crystals > 0) {
-    events.push({ type: "hit", hero: id, lost: h.crystals });
-    scatter(game, h.mover.pos, h.crystals);
-    h.crystals = 0;
+  if (h.crystals > 0 || h.guard === 0) {
+    if (h.crystals > 0) {
+      events.push({ type: "hit", hero: id, lost: h.crystals });
+      scatter(game, h.mover.pos, h.crystals);
+      h.crystals = 0;
+    } else {
+      events.push({ type: "guard", hero: id });
+    }
+    // Any hit restarts the guard's clock: it comes back only after a calm spell.
+    h.guard = t.hazards.guardRecharge;
     h.invuln = t.hazards.invulnTime;
     h.mover = {
       ...h.mover,
@@ -216,6 +230,7 @@ export function addHero(
     mover: createMover(spawn),
     crystals: 0,
     invuln: 0,
+    guard: 0,
     downed: 0,
     interactHeld: false,
     weapon: createWeaponState(),
@@ -321,6 +336,7 @@ export function stepGame(
     }
 
     h.invuln = Math.max(0, h.invuln - dt);
+    h.guard = Math.max(0, h.guard - dt);
     const input = inputs[id];
     // Emi's ramming spin: crates in her way break before they can stop her.
     if (t.tricks.kind === "ramSpin" && h.mover.rolling) {
@@ -387,6 +403,7 @@ export function stepGame(
         if (!o || otherId === id || o.downed === 0) continue;
         if (near(o.mover.pos, h.mover.pos, t.coop.reviveRadius)) {
           o.downed = 0;
+          o.guard = 0;
           o.invuln = t.coop.reviveInvuln;
           o.mover = { ...createMover(centerAt(f, heroTuning(o.hero))), facing: o.mover.facing };
           events.push({ type: "revive", hero: otherId, by: id });
@@ -440,6 +457,7 @@ export function stepGame(
     }
     team.forEach((h, i) => {
       h.downed = 0;
+      h.guard = 0;
       h.invuln = tuning.hazards.invulnTime;
       h.mover = createMover(centerAt(slotNear(game.checkpoint, i), heroTuning(h.hero)));
       events.push({ type: "respawn", hero: ids[i] ?? "" });

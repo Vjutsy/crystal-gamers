@@ -98,9 +98,32 @@ describe("spikes", () => {
     expect(downs).toBe(0);
   });
 
-  it("a hit with no crystals downs the hero; solo respawns at the checkpoint", () => {
+  it("with no crystals the guard takes the hit: knocked back and blinking, not down", () => {
+    const { world, game } = setup([spikesAt(3)]);
+    const h = game.heroes[ME];
+    if (!h) throw new Error("setup");
+    expect(h.guard).toBe(0); // up
+    const log = play(world, game, (t) => (t < 40 ? { ...NO_INPUT, moveZ: 1 } : NO_INPUT), 90);
+    expect(log.some((l) => l.downed)).toBe(false);
+    expect(h.guard).toBeGreaterThan(0); // used up, coming back
+    expect(log.some((l) => l.vz < -1)).toBe(true); // thrown back off the spikes
+  });
+
+  it("the guard comes back after a while without hits", () => {
+    const { world, game } = setup([]);
+    const h = game.heroes[ME];
+    if (!h) throw new Error("setup");
+    h.guard = tuning.hazards.guardRecharge;
+    play(world, game, () => NO_INPUT, Math.ceil(tuning.hazards.guardRecharge / SIM_DT) + 2);
+    expect(h.guard).toBe(0);
+  });
+
+  it("a hit with no crystals and no guard downs the hero; solo respawns at the checkpoint, guard up", () => {
     const checkpoint: LevelObject = { kind: "checkpoint", pos: { x: 0, y: 0, z: 2 } };
     const { world, game } = setup([checkpoint, spikesAt(6)]);
+    const me = game.heroes[ME];
+    if (!me) throw new Error("setup");
+    me.guard = 999;
     const log = play(world, game, (t) => (t < 60 ? { ...NO_INPUT, moveZ: 1 } : NO_INPUT), 200);
     const downTick = log.findIndex((l) => l.downed);
     expect(downTick).toBeGreaterThan(0);
@@ -109,6 +132,7 @@ describe("spikes", () => {
     const back = log.findIndex((l, i) => i > downTick && !l.downed);
     expect(back).toBeGreaterThan(downTick);
     expect(log[back]?.z).toBeCloseTo(2, 1);
+    expect(me.guard).toBe(0);
   });
 });
 

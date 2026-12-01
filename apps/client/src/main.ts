@@ -17,17 +17,20 @@ import { type HeroId, heroes, initPhysics, isHeroId, levelById, PhysicsWorld, SI
 import { RavenView } from "./boss-view.ts";
 import { maybeShowDebugPanel } from "./debug-panel.ts";
 import { RunnerView } from "./enemy-view.ts";
+import { setHeroPortraits } from "./hero-picker.ts";
 import { HERO_PARTS_GROUP, HeroView, heroFeet } from "./hero-view.ts";
 import { tr } from "./i18n.ts";
 import { bindKeyboard, bindMouse, readInput, setAim } from "./input.ts";
 import { buildCheckpoints, buildLevel, makeMaterial } from "./level-view.ts";
 import { inviteLink, runLobby } from "./lobby.ts";
 import { currentLevelId } from "./net.ts";
+import { renderHeroPortraits } from "./portraits.ts";
 import { PropView } from "./prop-view.ts";
 import { InkPage } from "./render/ink.ts";
 import { buildSea, DAYLIGHT } from "./render/look.ts";
-import { registerToon } from "./render/toon.ts";
+import { cliffShade, registerToon } from "./render/toon.ts";
 import { type Frame, NetSession, type Session, SoloSession } from "./session.ts";
+import { WayArrow } from "./way-arrow.ts";
 import { ThrownWeapon } from "./weapon-view.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
@@ -88,15 +91,23 @@ sun.orthoTop = SHADOW_REACH;
 sun.orthoBottom = -SHADOW_REACH;
 sun.shadowMinZ = 1;
 sun.shadowMaxZ = SUN_BACK * 2;
-const shadows = new ShadowGenerator(2048, sun);
+const SHADOW_MAP = 2048;
+const SHADOW_TEXEL = (2 * SHADOW_REACH) / SHADOW_MAP;
+// The light's view axes, as Babylon builds them (LookAt with +Y up).
+const sunRight = Vector3.Cross(Vector3.Up(), sunDir).normalize();
+const sunUp = Vector3.Cross(sunDir, sunRight).normalize();
+const shadows = new ShadowGenerator(SHADOW_MAP, sun);
 // Soft-edged PCF; ESM lost every shadow once the map got this tight.
 shadows.usePercentageCloserFiltering = true;
 shadows.bias = 0.005;
 shadows.normalBias = 0.02;
 
 // --- Level: one data source for visuals and physics ------------------------------
+// Cliff sides darken down to the sea; a level with no sea keeps its blocks as they are.
+cliffShade.seaY = look.sea ? look.sea.y : -1000;
 buildLevel(scene, level, shadows);
 if (look.sea) buildSea(scene, look.sea.y);
+const wayArrow = new WayArrow(scene, level);
 new InkPage(scene, camera, look);
 
 // --- Crystals ---------------------------------------------------------------------
@@ -241,6 +252,9 @@ scene.setRenderingAutoClearDepthStencil(HERO_PARTS_GROUP, false, false, false);
 
 /** Our own hero's view; rebuilt when we learn (or change) which hero we are. */
 let localHero: HeroView | null = null;
+let localSilhouette: Mesh | null = null;
+/** Below this the hero is under the sea: the sea hides it, and that must not show the silhouette. */
+const SEA_Y = look.sea ? look.sea.y : Number.NEGATIVE_INFINITY;
 function localHeroView(hero: HeroId): HeroView {
   if (localHero?.hero === hero) return localHero;
   localHero?.dispose();
@@ -254,6 +268,7 @@ function localHeroView(hero: HeroId): HeroView {
   silhouette.position.set(0, 0, 0);
   // The capsule is hidden (the rig is drawn instead); its silhouette is not.
   silhouette.isVisible = true;
+  localSilhouette = silhouette;
   localHero = view;
   return view;
 }
@@ -285,6 +300,8 @@ async function start() {
   const world = new PhysicsWorld(level);
   const checkpointViews = buildCheckpoints(scene, level, shadows);
 
+  // Pictures of the real hero models for the hero picker.
+  setHeroPortraits(await renderHeroPortraits(engine));
   const choice = await runLobby();
   const net = choice.kind === "online" ? choice.net : null;
   const session: Session = net
@@ -313,6 +330,10 @@ async function start() {
 
     const me = localHeroView(f.myHero);
     me.update(f.me);
+    // Sunk into the sea (falling to the checkpoint): no flat silhouette of the capsule.
+    if (localSilhouette) localSilhouette.isVisible = feetY > SEA_Y;
+    const bossFight = f.boss !== null && f.boss.mode !== "waiting" && f.boss.mode !== "dead";
+    wayArrow.update({ x, y: feetY, z }, f.me.downed <= 0 && !bossFight && f.finished === null, dt);
     me.setName(f.myName);
     me.placeLabel(canvas);
 
@@ -352,12 +373,15 @@ async function start() {
     follow.set(x, feetY, z);
     Vector3.LerpToRef(camTarget, follow, 1 - 0.0001 ** dt, camTarget);
     camera.position.copyFrom(camTarget).addInPlace(camOffset);
-    // Snapped to a coarse grid so the shadow texels don't crawl while the camera glides.
-    const snap = (v: number) => Math.round(v * 4) / 4;
+    // The sun follows the camera, snapped to whole shadow-map texels in the light's own plane:
+    // otherwise every shadow edge crawls by a fraction of a texel as the camera glides.
+    const r = Math.round(Vector3.Dot(camTarget, sunRight) / SHADOW_TEXEL) * SHADOW_TEXEL;
+    const u = Math.round(Vector3.Dot(camTarget, sunUp) / SHADOW_TEXEL) * SHADOW_TEXEL;
+    const back = Vector3.Dot(camTarget, sunDir) - SUN_BACK;
     sun.position.set(
-      snap(camTarget.x) - sunDir.x * SUN_BACK,
-      snap(camTarget.y) - sunDir.y * SUN_BACK,
-      snap(camTarget.z) - sunDir.z * SUN_BACK,
+      sunRight.x * r + sunUp.x * u + sunDir.x * back,
+      sunRight.y * r + sunUp.y * u + sunDir.y * back,
+      sunRight.z * r + sunUp.z * u + sunDir.z * back,
     );
 
     // Crystals: hide taken ones, sync thrown ones (they blink before vanishing).
@@ -445,6 +469,7 @@ async function start() {
 
     for (const v of checkpointViews) v.setActive(isSamePlace(v.respawn, f.checkpoint));
     $("crystals").textContent = tr.crystals(f.crystals, crystalMeshes.size);
+    $("guard").textContent = tr.guard(f.guard === 0, f.guard);
     if (f.status) $("status").textContent = f.status;
   });
 }

@@ -33,7 +33,7 @@ export function buildSea(scene: Scene, y: number) {
   sea.isPickable = false;
   scene.onBeforeRenderObservable.add(() => {
     const t = performance.now() / 1000;
-    tex.uOffset = t * 0.004;
-    tex.vOffset = Math.sin(t * 0.25) * 0.01 + t * 0.002;
+    // A slow, steady drift (no sway: a swaying texture shimmers).
+    tex.uOffset = t * 0.003;
   });
 }

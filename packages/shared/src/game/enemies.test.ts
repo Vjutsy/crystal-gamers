@@ -57,7 +57,7 @@ describe("runner", () => {
     h.crystals = 5;
     play(world, game, () => ({}), 10);
     expect(first(game).chasing).toBe("a");
-    const events = play(world, game, () => ({}), 80);
+    const events = play(world, game, () => ({}), 160);
     expect(events.some((e) => e.type === "hit" && e.hero === "a")).toBe(true);
     expect(h.crystals).toBe(0);
   });
@@ -71,7 +71,7 @@ describe("runner", () => {
   for (const hero of HERO_IDS) {
     it(`goes down from ${hero}'s swing and from ${hero}'s throw`, () => {
       const swing = setup([hero], [runner(0, 2)]);
-      play(swing.world, swing.game, (i) => ({ a: { aimX: 0, aimZ: 1, attack: i < 30 } }), 30);
+      play(swing.world, swing.game, (i) => ({ a: { aimX: 0, aimZ: 1, attack: i < 60 } }), 60);
       expect(first(swing.game).alive).toBe(false);
 
       const toss = setup([hero], [runner(0, 7)]);

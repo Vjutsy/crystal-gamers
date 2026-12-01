@@ -115,7 +115,9 @@ export const tuning = {
     /** m/s upward on a hit */
     knockbackUp: 8,
     /** s of invulnerability after a hit (the hero blinks) */
-    invulnTime: 1.5,
+    invulnTime: 2,
+    /** s without hits before a used-up guard is back (a hit with no crystals uses it) */
+    guardRecharge: 10,
     /** s a downed hero stays down before respawning at the checkpoint (solo) */
     downedTime: 1.2,
   },
@@ -189,13 +191,13 @@ export const tuning = {
   enemies: {
     runner: {
       /** m: a hero this close (and in sight) is noticed */
-      noticeRadius: 8,
+      noticeRadius: 6.5,
       /** m: the chase is given up beyond this */
-      loseRadius: 14,
-      /** m/s running speed (heroes run 7.5–12.5) */
-      speed: 6.5,
+      loseRadius: 11,
+      /** m/s running speed (heroes run 7.5–12.5): slow enough to outrun or jump over */
+      speed: 5,
       /** rad/s turning while running */
-      turnRate: 8,
+      turnRate: 5,
       /** body radius and height, m */
       radius: 0.45,
       height: 0.8,

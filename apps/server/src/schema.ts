@@ -37,6 +37,8 @@ export const PlayerState = schema(
     dash: t.float64(),
     crystals: t.uint16(),
     invuln: t.number(),
+    /** Seconds until the guard is back (0 = up). */
+    guard: t.float32(),
     downed: t.number(),
     interactHeld: t.boolean(),
     /** Weapons (SPEC-0003): aim direction and seconds since the last swing, for animation. */

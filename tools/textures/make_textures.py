@@ -63,8 +63,10 @@ def watercolour(rng: np.random.Generator, base: np.ndarray, blot: float = 90, st
     # Pigment pools where a wash dries: darken along iso-lines of the wash field.
     bands = np.abs(np.sin(wash * np.pi * 5))
     edges = np.clip(1 - bands * 6, 0, 1) * 0.35
-    gran = noise(rng, 1.6)
-    paper = noise(rng, 0.9) * 0.6 + noise(rng, 3) * 0.4
+    # No pixel-sized detail: on screen a texture pixel is about a screen pixel, and pixel-sized
+    # grain shimmers as the camera glides.
+    gran = noise(rng, 5)
+    paper = noise(rng, 4) * 0.6 + noise(rng, 9) * 0.4
     shade = 1 - strength * (wash - 0.5) * 2 - edges * strength - (gran - 0.5) * 0.08
     img = base * shade[..., None]
     # Paper shows through a little: lift towards warm paper white.
@@ -159,12 +161,16 @@ def masonry(rng, colors, rows=4, cols=3):
 
 
 def sea(rng):
-    """Muted sea-green water with long wave strokes (laid along U)."""
-    t = fbm(rng, [140, 50, 10], [0.5, 0.35, 0.15])
-    base = palette(t, ["#3e5f66", "#4c7177", "#5d8385", "#6f9290"])
-    crests = streaks(rng, 40, 1.5)
-    s = np.clip((crests - 0.68) * 5, 0, 1)
-    base = base * (1 - 0.35 * s[..., None]) + hex_rgb("#c9d8cf") * 0.35 * s[..., None]
+    """Deep, dark sea-green water with soft, broad wave bands (laid along U).
+
+    Dark on purpose: a gap in the cliff path must read as a drop at a glance. No thin bright
+    crests either: they shimmered as the sea drifted.
+    """
+    t = fbm(rng, [140, 50, 16], [0.5, 0.35, 0.15])
+    base = palette(t, ["#1d343c", "#244049", "#2c4b52", "#36575b"])
+    crests = streaks(rng, 50, 7)
+    s = np.clip((crests - 0.62) * 3, 0, 1)
+    base = base * (1 - 0.25 * s[..., None]) + hex_rgb("#5f8580") * 0.25 * s[..., None]
     return watercolour(rng, base, 120, 0.12)
 
 

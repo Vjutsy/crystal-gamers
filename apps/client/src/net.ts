@@ -32,6 +32,7 @@ export interface PlayerSnap {
   mover: MoverState;
   crystals: number;
   invuln: number;
+  guard: number;
   downed: number;
   aim: { x: number; z: number };
   /** Seconds since the last swing. */
@@ -123,6 +124,7 @@ function toSnapshot(state: any): Snapshot {
       lastSeq: p.lastSeq,
       crystals: p.crystals,
       invuln: p.invuln,
+      guard: p.guard ?? 0,
       downed: p.downed,
       aim: { x: p.aimX ?? 0, z: p.aimZ ?? 1 },
       attackT: p.attackT ?? 99,
