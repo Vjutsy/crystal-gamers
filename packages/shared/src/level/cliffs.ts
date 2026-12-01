@@ -22,7 +22,10 @@ b.ground(-8, 8, -4, 24, 0, "sand")
   .stairsUp(-3, 3, 24, 0, 10, 0.2, 0.6)
   .ground(-3, 3, 30, 42, 2)
   .node("ledge-a", { x: 0, y: 2, z: 36 })
-  .path("start", "ledge-a");
+  .path("start", "ledge-a")
+  // Spirit cages (SPEC-0007) in the beach's far corners.
+  .cage("beach-nook", { x: -6.5, y: 0, z: 21.5 }, "start")
+  .cage("beach-rock", { x: 6.5, y: 0, z: -2.5 }, "start");
 
 // --- 2. Cliff path: a gap over the sea, then a wide ledge with the first runners ---------
 b.ground(-3, 3, 44.5, 56, 3)
@@ -36,6 +39,7 @@ b.ground(-3, 3, 44.5, 56, 3)
   .runner({ x: 9, y: 3, z: 61 })
   .runner({ x: 14, y: 3, z: 60 })
   .crystalLine({ x: 2, y: 3, z: 58 }, { x: 15, y: 3, z: 58 }, 6)
+  .cage("ledge-nook", { x: 16, y: 3, z: 57 }, "ledge-c")
   .checkpoint("cp1", { x: 14, y: 3, z: 68.5 })
   .path("ledge-c", "cp1");
 
@@ -77,6 +81,11 @@ b.ground(10, 17, 70, 100, 3)
     { length: 24 },
   )
   .path("hop-5", "corridor-end", [{ up: 0, across: 1.5 }])
+  // A cage on the highest pillar of the way round.
+  .cage("hop-3", { x: 7.25, y: 4.5, z: 86.25 }, "hop-1", [
+    { up: 1, across: 2.5 },
+    { up: 0.5, across: 2.5 },
+  ])
   .crystalLine({ x: 7.25, y: 4, z: 81 }, { x: 7.25, y: 3.5, z: 91 }, 3);
 
 // --- 4. Totem cave: a narrow lane plugged by a totem that shoots down it -----------------
@@ -106,6 +115,9 @@ b.ground(10, 26, 100, 102, 3)
   .path("cave-strip", "gallery-top", [{ up: 0, across: 2.5 }])
   .path("gallery-top", "cave-exit")
   .crystalLine({ x: 21, y: 3, z: 104 }, { x: 21, y: 3, z: 124 }, 4)
+  .cage("gallery-nook", { x: 24, y: 3, z: 104 }, "cave-strip")
+  // The first spirit gate closes both the lane and the gallery.
+  .spiritGate({ x: 18, y: 3, z: 127.6 }, 16)
   .checkpoint("cp2", { x: 20, y: 3, z: 130.5 })
   .path("cave-exit", "cp2");
 
@@ -124,11 +136,13 @@ b.ground(10, 26, 133, 140, 3)
   .path("foot", "low-ledge", [], { oneWay: true })
   .object({ kind: "spring", pos: { x: 8, y: 1, z: 145 }, power: 22, push: { x: 7, z: 0 } })
   .path("low-ledge", "ledge-top", [], { oneWay: true, length: 15 })
+  .cage("low-nook", { x: 3.5, y: 1, z: 146 }, "low-ledge")
   .slab(15, 19, 150, 157, 5.2)
   .slab(15, 19, 159.5, 166, 5.2)
   .node("bridge-end", { x: 17, y: 5.2, z: 163 })
   .path("ledge-top", "bridge-end", [{ up: 0, across: 2.5 }])
-  .crystalLine({ x: 17, y: 5.2, z: 151 }, { x: 17, y: 5.2, z: 165 }, 4);
+  .crystalLine({ x: 17, y: 5.2, z: 151 }, { x: 17, y: 5.2, z: 165 }, 4)
+  .cage("bridge-nook", { x: 18.2, y: 5.2, z: 165 }, "bridge-end");
 
 // --- 6. Old gates: Emi's whip pulls a lever across the gap, or Rubfir slams the plate; ----
 // everyone else climbs the rocks on the right and drops in behind the wall.
@@ -165,7 +179,9 @@ b.ground(8, 26, 166, 178, 5.2)
 b.runner({ x: 11, y: 5.2, z: 193 })
   .runner({ x: 22, y: 5.2, z: 196 })
   .crystalLine({ x: 10, y: 5.2, z: 190 }, { x: 24, y: 5.2, z: 190 }, 5)
+  .cage("summit-nook", { x: 9.5, y: 5.2, z: 198.5 }, "summit")
   .ground(15, 19, 200, 206, 5.2)
+  .spiritGate({ x: 17, y: 5.2, z: 200.4 }, 4)
   .checkpoint("cp4", { x: 17, y: 5.2, z: 203 })
   .path("summit", "cp4");
 
@@ -200,6 +216,7 @@ b.ground(13, 21, 206, 212, 4.2)
     { up: -0.5, across: 2 },
     { up: 0, across: 2 },
   ])
+  .cage("shore-nook", { x: 11.5, y: 2.2, z: 254.5 }, "shore")
   .runner({ x: 12, y: 2.2, z: 253 })
   .runner({ x: 27, y: 2.2, z: 246 })
   // The shore runs right: a booster, then two spike strips to jump.
@@ -232,6 +249,7 @@ b.stairsUp(50, 56, 258, 2.2, 10, 0.2, 0.6)
   .runner({ x: 58, y: 4.2, z: 267 })
   .runner({ x: 48, y: 4.2, z: 270.5 })
   .crystalLine({ x: 42, y: 4.2, z: 266 }, { x: 60, y: 4.2, z: 266 }, 5)
+  .cage("court-nook", { x: 41.5, y: 4.2, z: 265.5 }, "court")
   // The lane (walls on both sides, ruins mass on the left) and the totem at its top.
   .ground(47, 54, 272, 292, 4.2, "block")
   .wall(40, 47, 272, 292, 4.2, 5)
@@ -252,12 +270,15 @@ b.stairsUp(50, 56, 258, 2.2, 10, 0.2, 0.6)
   .node("gallery-end", { x: 57.5, y: 4.2, z: 288 })
   .path("gallery-bottom", "gallery-end", [{ up: 0, across: 2.5 }])
   .crystalLine({ x: 57.5, y: 4.2, z: 276 }, { x: 57.5, y: 4.2, z: 290 }, 3)
+  .cage("gallery-end-nook", { x: 60, y: 4.2, z: 290.5 }, "gallery-end")
   .ground(40, 62, 292, 300, 4.2, "block")
   .node("ruins-top", { x: 51, y: 4.2, z: 296 })
   .key("lane-bottom", "ruins-top", "nevetes")
   .path("gallery-end", "ruins-top")
   .checkpoint("cp6", { x: 56, y: 4.2, z: 297 })
-  .path("ruins-top", "cp6");
+  .path("ruins-top", "cp6")
+  // The third spirit gate fences off the spring up to the terraces.
+  .spiritGate({ x: 58.6, y: 4.2, z: 296 }, 8, 90);
 
 // --- 10. Windy terraces: two springs up the cliff, runners on the middle terrace ----------
 // Each spring stands 2 m before a 4.2 m rock face and throws the hero over its edge, the same
@@ -269,12 +290,14 @@ b.object({ kind: "spring", pos: { x: 60, y: 4.2, z: 296 }, power: 22, push: { x:
   .runner({ x: 66, y: 8.4, z: 306 })
   .runner({ x: 75, y: 8.4, z: 310 })
   .crystalLine({ x: 64, y: 8.4, z: 294 }, { x: 76, y: 8.4, z: 294 }, 4)
+  .cage("terrace-nook", { x: 63.5, y: 8.4, z: 293.5 }, "terrace-b")
   .object({ kind: "spring", pos: { x: 70, y: 8.4, z: 314 }, power: 22, push: { x: 0, z: 7 } })
   .ground(62, 78, 316, 328, 12.6)
   .node("terrace-c", { x: 70, y: 12.6, z: 320 })
   .path("terrace-b", "terrace-c", [], { oneWay: true, length: 16 })
   .checkpoint("cp7", { x: 65, y: 12.6, z: 324 })
-  .path("terrace-c", "cp7");
+  .path("terrace-c", "cp7")
+  .cage("terrace-c-nook", { x: 76.5, y: 12.6, z: 326.5 }, "terrace-c");
 
 // --- 11. Storm ridge: a narrow crest with gaps, up to the Raven's arena -------------------
 b.ground(69, 71, 328, 336, 12.6)
@@ -285,6 +308,10 @@ b.ground(69, 71, 328, 336, 12.6)
   .ground(65, 75, 354, 362, 12.6)
   .object({ kind: "spikes", pos: { x: 70, y: 12.6, z: 358 }, length: 1.2, width: 3, yaw: 0 })
   .runner({ x: 73, y: 12.6, z: 360 })
+  .cage("ridge-nook", { x: 66, y: 12.6, z: 355.5 }, "ridge-start", [
+    { up: 0.5, across: 2 },
+    { up: -0.5, across: 2 },
+  ])
   .node("ridge-mid", { x: 67, y: 12.6, z: 358 })
   .path("ridge-start", "ridge-mid", [
     { up: 0.5, across: 2 },
@@ -295,6 +322,9 @@ b.ground(69, 71, 328, 336, 12.6)
   .ground(67, 73, 374, 381, 12.6)
   .crystalLine({ x: 70, y: 12.6, z: 365 }, { x: 70, y: 12.6, z: 371 }, 3)
   .checkpoint("cp8", { x: 70, y: 12.6, z: 377 })
+  .cage("cp8-nook", { x: 67.8, y: 12.6, z: 374.8 }, "cp8")
+  // The last spirit gate, before the Raven's arena.
+  .spiritGate({ x: 70, y: 12.6, z: 380.6 }, 6)
   .path("ridge-mid", "cp8", [
     { up: 0, across: 2.5 },
     { up: 0, across: 2 },

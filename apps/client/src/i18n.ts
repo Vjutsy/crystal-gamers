@@ -3,6 +3,8 @@ const dict = {
     solo: "Одиночна гра",
     online: (n: number, room: string, ping: number) => `Кімната ${room} · гравців: ${n} · пінг ${ping} мс`,
     crystals: (n: number, total: number) => `Кристали: ${n} / ${total}`,
+    spirits: (brought: number, need: number, withYou: number) =>
+      `Духи: здано ${brought} / ${need}${withYou > 0 ? ` · з тобою ${withYou}` : ""}`,
     guard: (up: boolean, left: number) =>
       up ? "Оберіг: ✦ є" : `Оберіг: відновиться за ${Math.ceil(left)} с`,
     boss: "Ворон-чаклун",
@@ -54,6 +56,8 @@ const dict = {
     solo: "Solo play",
     online: (n: number, room: string, ping: number) => `Room ${room} · players: ${n} · ping ${ping} ms`,
     crystals: (n: number, total: number) => `Crystals: ${n} / ${total}`,
+    spirits: (brought: number, need: number, withYou: number) =>
+      `Spirits: ${brought} / ${need} brought${withYou > 0 ? ` · ${withYou} with you` : ""}`,
     guard: (up: boolean, left: number) => (up ? "Guard: ✦ up" : `Guard: back in ${Math.ceil(left)} s`),
     boss: "Raven Sorcerer",
     bossDown: "The Raven is defeated!",

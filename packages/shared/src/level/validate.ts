@@ -1,5 +1,6 @@
 import { HERO_IDS, type HeroId, heroTuning } from "../heroes.ts";
 import type { Vec3 } from "../math.ts";
+import { tuning } from "../tuning.ts";
 import type { Level, Route, RouteJump, Solid } from "./types.ts";
 
 /**
@@ -14,6 +15,8 @@ export const LEVEL_RULES = {
   maxCheckpointGap: 220,
   /** How far, m, a route checkpoint may be from the level's checkpoint post. */
   checkpointSnap: 2,
+  /** Spirit sources a part must have beyond what its gate needs (SPEC-0007). */
+  spareSpirits: 2,
 };
 
 /** How high (m) and how far (m) a plain jump of this hero can go, landing `up` metres higher. */
@@ -183,6 +186,26 @@ export function validateLevel(level: Level): string[] {
     if (!a || !b || !Number.isFinite(b.d)) continue;
     if (b.d - a.d > LEVEL_RULES.maxCheckpointGap)
       problems.push(`${Math.round(b.d - a.d)} m without a checkpoint between "${a.n.id}" and "${b.n.id}"`);
+  }
+  // 5. Spirits (SPEC-0007): every gated part has spirits to spare, and every cage is by a place
+  // every team can get to.
+  const gates = (level.props ?? []).filter((p) => p.kind === "spiritGate");
+  const cages = (level.props ?? []).filter((p) => p.kind === "cage");
+  for (const g of gates) {
+    const part = g.part ?? 0;
+    const sources =
+      cages.filter((c) => (c.part ?? 0) === part).length +
+      (level.enemies ?? []).filter((e) => e.part === part).length;
+    if (sources < tuning.spirits.perGate + LEVEL_RULES.spareSpirits)
+      problems.push(
+        `part ${part} has ${sources} spirits for a gate of ${tuning.spirits.perGate} (want ${LEVEL_RULES.spareSpirits} spare)`,
+      );
+  }
+  const everyone = allTeams().map((team) => reachable(route, start, team));
+  for (const c of cages) {
+    const near = route.nodes.filter((n) => Math.hypot(n.pos.x - c.pos.x, n.pos.z - c.pos.z) <= 2.5);
+    if (!near.some((n) => everyone.every((seen) => seen.has(n.id))))
+      problems.push(`cage at (${c.pos.x}, ${c.pos.z}) is not next to a place every team reaches`);
   }
   return problems;
 }

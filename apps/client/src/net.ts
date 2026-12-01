@@ -9,6 +9,7 @@ import {
   isLevelId,
   type LevelId,
   type MoverState,
+  SPIRIT_STATES,
   type Vec3,
 } from "@cg/shared";
 import { Client, type Room } from "@colyseus/sdk";
@@ -40,6 +41,14 @@ export interface PlayerSnap {
 }
 
 /** One enemy as the client sees it (feet position, facing in radians). */
+/** A spirit as the server sends it (SPEC-0007). */
+export interface SpiritSnap {
+  pos: Vec3;
+  state: (typeof SPIRIT_STATES)[number];
+  part: number;
+  carrier: string | null;
+}
+
 export interface EnemySnap {
   id: number;
   pos: Vec3;
@@ -77,7 +86,9 @@ export interface Snapshot {
   finished: number | null;
   round: number;
   /** Dummies and crates, same order as the level's props. */
-  props: { broken: boolean; flash: number; on: boolean }[];
+  props: { broken: boolean; flash: number; on: boolean; count: number }[];
+  /** Spirits (SPEC-0007), same order as the game's. */
+  spirits: SpiritSnap[];
   /** Thrown weapons. */
   projectiles: { id: number; pos: Vec3; hero: HeroId; owner: string; phase: string; yaw: number }[];
   /** Totem bolts. */
@@ -154,7 +165,17 @@ function toSnapshot(state: any): Snapshot {
   const props: Snapshot["props"] = [];
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
   state.props?.forEach((p: any) => {
-    props.push({ broken: p.broken, flash: p.flash, on: p.on ?? false });
+    props.push({ broken: p.broken, flash: p.flash, on: p.on ?? false, count: p.count ?? 0 });
+  });
+  const spirits: SpiritSnap[] = [];
+  // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+  state.spirits?.forEach((sp: any) => {
+    spirits.push({
+      pos: { x: sp.x, y: sp.y, z: sp.z },
+      state: SPIRIT_STATES[sp.state] ?? "held",
+      part: sp.part,
+      carrier: sp.carrier || null,
+    });
   });
   const projectiles: Snapshot["projectiles"] = [];
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
@@ -204,6 +225,7 @@ function toSnapshot(state: any): Snapshot {
     enemies,
     boss,
     props,
+    spirits,
     projectiles,
     bolts,
     players,

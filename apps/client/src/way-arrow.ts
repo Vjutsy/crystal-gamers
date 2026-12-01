@@ -47,9 +47,12 @@ export class WayArrow {
     this.mesh.isPickable = false;
   }
 
-  /** `active` = the hero can use a hint now (standing, not in the boss fight, level not done). */
-  update(feet: Vec3, active: boolean, dt: number) {
-    const target = active ? routeHint(this.level, feet) : null;
+  /**
+   * `active` = the hero can use a hint now (standing, not in the boss fight, level not done).
+   * `goal` overrides the route (the nearest spirit while a gate still lacks them, SPEC-0007).
+   */
+  update(feet: Vec3, active: boolean, dt: number, goal: Vec3 | null = null) {
+    const target = active ? (goal ?? routeHint(this.level, feet)) : null;
     const dx = target ? target.x - feet.x : 0;
     const dz = target ? target.z - feet.z : 0;
     const d = Math.hypot(dx, dz);

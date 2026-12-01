@@ -55,10 +55,17 @@ export type ScatteredState = SchemaType<typeof ScatteredState>;
 
 /** A dummy or crate (same order as the level's `props`). */
 export const PropStateSchema = schema(
-  { hp: t.float32(), broken: t.boolean(), flash: t.float32(), on: t.boolean() },
+  { hp: t.float32(), broken: t.boolean(), flash: t.float32(), on: t.boolean(), count: t.uint8() },
   "PropState",
 );
 export type PropStateSchema = SchemaType<typeof PropStateSchema>;
+
+/** A spirit (SPEC-0007), same order as the game's. `state` indexes SPIRIT_STATES. */
+export const SpiritSchema = schema(
+  { x: t.float32(), y: t.float32(), z: t.float32(), state: t.uint8(), part: t.uint8(), carrier: t.string() },
+  "SpiritState",
+);
+export type SpiritSchema = SchemaType<typeof SpiritSchema>;
 
 /** A thrown weapon in flight or stuck in a wall. */
 export const ProjectileState = schema(
@@ -136,6 +143,7 @@ export const GameState = schema(
     projectiles: t.map(ProjectileState),
     bolts: t.map(BoltState),
     enemies: t.map(EnemyState),
+    spirits: t.array(SpiritSchema),
     /** Holds "raven" when the level has a boss. */
     boss: t.map(BossSchema),
     /** Seconds of play; when the level was finished (-1 while playing); restarts so far. */

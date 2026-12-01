@@ -43,6 +43,7 @@ import {
   spawnRunner,
   stepRunners,
 } from "./enemies.ts";
+import { createSpirits, type SpiritEvent, type SpiritState, stepSpirits } from "./spirits.ts";
 
 /** One player's hero: movement plus everything the game rules track about it. */
 export interface HeroState {
@@ -109,6 +110,8 @@ export interface GameState {
   /** The Raven Sorcerer and its arena, if the level has them. */
   boss: BossState | null;
   arena: Arena | null;
+  /** Spirits (SPEC-0007): in cages and runners, loose, following heroes or brought in. */
+  spirits: SpiritState[];
 }
 
 export type GameEvent =
@@ -127,7 +130,8 @@ export type GameEvent =
   | { type: "levelComplete"; time: number }
   | CombatEvent
   | EnemyEvent
-  | BossEvent;
+  | BossEvent
+  | SpiritEvent;
 
 /**
  * A hazard touched the hero: crystals fly out and the hero is knocked back along `push`,
@@ -207,7 +211,9 @@ export function createGame(
     enemySpawns: (level.enemies ?? []).map((e) => ({ ...e.pos })),
     boss: level.arena ? createBoss(level.arena) : null,
     arena: level.arena ?? null,
+    spirits: [],
   };
+  game.spirits = createSpirits(level, game.props);
   playerIds.forEach((id, i) => {
     addHero(world, game, id, i, heroIds[i] ?? heroForSlot(i));
   });
@@ -554,6 +560,24 @@ export function stepGame(
     }
   }
   game.scattered = game.scattered.filter((c) => c.age < tuning.scatter.life);
+
+  // Spirits last: they react to this tick's hits, broken cages and beaten runners.
+  const spiritEvents: SpiritEvent[] = [];
+  stepSpirits(
+    world,
+    game.spirits,
+    game.props,
+    game.enemies,
+    Object.entries(game.heroes).map(([id, h]) => ({
+      id,
+      feet: feet(h.mover.pos, heroTuning(h.hero)),
+      downed: h.downed > 0,
+    })),
+    events,
+    dt,
+    spiritEvents,
+  );
+  events.push(...spiritEvents);
   return events;
 }
 

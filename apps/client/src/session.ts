@@ -26,13 +26,15 @@ import {
 } from "@cg/shared";
 import type { HeroLook } from "./hero-view.ts";
 import { tr } from "./i18n.ts";
-import type { BossSnap, EnemySnap, Net, Snapshot } from "./net.ts";
+import type { BossSnap, EnemySnap, Net, Snapshot, SpiritSnap } from "./net.ts";
 
 /** What the renderer needs for one frame, the same for solo and online play. */
 export interface Frame {
   /** Null until the server has told us who we are. */
   myHero: HeroId | null;
   me: HeroLook;
+  /** Our player id (who spirits follow, SPEC-0007). */
+  myId: string;
   myName: string | null;
   crystals: number;
   /** Seconds until our guard is back (0 = up). */
@@ -47,7 +49,9 @@ export interface Frame {
   round: number;
   others: { id: string; name: string; hero: HeroId; connected: boolean; look: HeroLook }[];
   /** Dummies and crates (level order): broken ones are hidden, hit ones flash. */
-  props: { broken: boolean; flash: number; on: boolean }[];
+  props: { broken: boolean; flash: number; on: boolean; count: number }[];
+  /** Spirits (SPEC-0007). */
+  spirits: SpiritSnap[];
   /** Totem bolts (reflected ones fly back at totems). */
   bolts: { id: number; pos: Vec3; reflected: boolean }[];
   /** Runners: feet position, facing; dead ones fade out. */
@@ -109,6 +113,7 @@ export class SoloSession implements Session {
     const pos = lerp(this.prev.pos, h.mover.pos, alpha);
     return {
       myHero: h.hero,
+      myId: SoloSession.ME,
       me: {
         ...h.mover,
         pos,
@@ -118,7 +123,8 @@ export class SoloSession implements Session {
         attackT: h.weapon.attackT,
         weaponOut: mine,
       },
-      props: g.props.map((p) => ({ broken: p.broken, flash: p.flash, on: p.on })),
+      props: g.props.map((p) => ({ broken: p.broken, flash: p.flash, on: p.on, count: p.count })),
+      spirits: g.spirits.map((sp) => ({ pos: sp.pos, state: sp.state, part: sp.part, carrier: sp.carrier })),
       bolts: g.bolts.map((b) => ({ id: b.id, pos: b.pos, reflected: b.reflected })),
       enemies: g.enemies.map((r) => ({ id: r.id, pos: r.pos, yaw: r.yaw, alive: r.alive, deadT: r.deadT })),
       boss: g.boss && {
@@ -384,6 +390,7 @@ export class NetSession implements Session {
         downed: me?.downed ?? 0,
         invuln: me?.invuln ?? 0,
       },
+      myId: this.net.sessionId,
       myName: me?.name ?? null,
       crystals: me?.crystals ?? 0,
       guard: me?.guard ?? 0,
@@ -395,6 +402,7 @@ export class NetSession implements Session {
       round: s?.round ?? 0,
       others,
       props: s?.props ?? [],
+      spirits: s?.spirits ?? [],
       enemies: (s?.enemies ?? []).map((e) => ({
         ...e,
         pos: e.alive ? (this.enemyBuffers.get(e.id)?.sample(renderTime) ?? e.pos) : e.pos,

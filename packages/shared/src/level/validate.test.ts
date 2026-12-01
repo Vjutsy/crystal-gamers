@@ -121,6 +121,28 @@ describe("level validator", () => {
     expect(validateLevel(l)).toContain('node "wall" is not standing on ground');
   });
 
+  it("wants each spirit gate's part to have spirits to spare, and cages by places everyone reaches", () => {
+    const base = level();
+    const cage = (x: number, z: number) => ({ kind: "cage" as const, pos: { x, y: 0, z }, part: 0 });
+    const gate = { kind: "spiritGate" as const, pos: at(45), part: 0, width: 6 };
+    // Too few: 2 cages for a gate of 5.
+    const few = validateLevel({ ...base, props: [gate, cage(0, 20), cage(0, 40)] });
+    expect(few.some((p) => p.includes("part 0 has 2 spirits"))).toBe(true);
+    // Enough (5 + 2), counting runners; one cage far from any place on the map.
+    const runners = Array.from({ length: 4 }, (_, i) => ({
+      kind: "runner" as const,
+      pos: at(10 + i),
+      part: 0,
+    }));
+    const ok = validateLevel({
+      ...base,
+      enemies: runners,
+      props: [gate, cage(0, 20), cage(0, 40), cage(15, 30)],
+    });
+    expect(ok.some((p) => p.includes("spirits for a gate"))).toBe(false);
+    expect(ok.some((p) => p.includes("cage at (15, 30)"))).toBe(true);
+  });
+
   it("treats one-way drops as one-way", () => {
     const l = level({}, []);
     const r = l.route as Route;

@@ -2,7 +2,7 @@ import { type HeroId, heroes, type ThrowKind } from "../heroes.ts";
 import type { InputFrame } from "../input.ts";
 import type { Level, Prop } from "../level/types.ts";
 import type { Vec3 } from "../math.ts";
-import { type PhysicsWorld, PROP_SIZE } from "../physics/world.ts";
+import { type PhysicsWorld, PROP_SIZE, propSize } from "../physics/world.ts";
 import { type Tuning, tuning } from "../tuning.ts";
 
 /** Crate toughness: Rubfir's punch (3) breaks it at once, a shield bash (1) needs three. */
@@ -23,6 +23,12 @@ export interface PropState {
   opens?: string;
   /** Totem: how far its bolts fly, m. */
   range?: number;
+  /** Cage, spirit gate: part of the level (SPEC-0007). */
+  part?: number;
+  /** Spirit gate: span across the path, m. */
+  width?: number;
+  /** Spirit gate: spirits brought so far. */
+  count: number;
   hp: number;
   /** Broken crate or cracked wall, opened gate, destroyed totem: gone (no collider). */
   broken: boolean;
@@ -88,6 +94,13 @@ export type CombatEvent =
   | { type: "swing"; hero: string }
   | { type: "throw"; hero: string };
 
+function propHp(kind: Prop["kind"]): number {
+  if (kind === "crate") return CRATE_HP;
+  if (kind === "cage") return 1;
+  if (kind === "cracked") return tuning.keys.crackedHp;
+  return Number.POSITIVE_INFINITY;
+}
+
 export function createProps(level: Level): PropState[] {
   return (level.props ?? []).map((p) => ({
     kind: p.kind,
@@ -96,8 +109,10 @@ export function createProps(level: Level): PropState[] {
     ...(p.id ? { id: p.id } : {}),
     ...(p.opens ? { opens: p.opens } : {}),
     ...(p.range ? { range: p.range } : {}),
-    hp:
-      p.kind === "crate" ? CRATE_HP : p.kind === "cracked" ? tuning.keys.crackedHp : Number.POSITIVE_INFINITY,
+    ...(p.part !== undefined ? { part: p.part } : {}),
+    ...(p.width ? { width: p.width } : {}),
+    count: 0,
+    hp: propHp(p.kind),
     broken: false,
     on: false,
     flash: 0,
@@ -111,7 +126,7 @@ export function createWeaponState(): WeaponState {
 
 /** Rough horizontal "radius" of a prop for hit tests. */
 function propRadius(p: PropState): number {
-  const s = PROP_SIZE[p.kind];
+  const s = propSize(p);
   return Math.max(s.x, s.z) / 2;
 }
 
@@ -149,7 +164,7 @@ function activate(world: PhysicsWorld, props: PropState[], index: number, by: st
 }
 
 /**
- * A weapon blow lands on a prop. Dummies flinch, crates lose hp; a cracked wall falls to one
+ * A weapon blow lands on a prop. Dummies flinch, crates and cages lose hp (a cage breaks at once); a cracked wall falls to one
  * heavy blow (Rubfir) or wears down under many lighter ones; gates, plates, levers and totems
  * ignore blows.
  */
@@ -162,10 +177,10 @@ export function damageProp(
 ) {
   const p = props[index];
   if (!p || p.broken) return [];
-  if (p.kind !== "dummy" && p.kind !== "crate" && p.kind !== "cracked") return [];
+  if (p.kind !== "dummy" && p.kind !== "crate" && p.kind !== "cracked" && p.kind !== "cage") return [];
   p.flash = FLASH;
   const events: CombatEvent[] = [{ type: "propHit", prop: index, by }];
-  if (p.kind === "crate") {
+  if (p.kind === "crate" || p.kind === "cage") {
     p.hp -= power;
     if (p.hp <= 0) events.push(...breakProp(world, props, index, by));
   } else if (p.kind === "cracked") {
@@ -215,7 +230,7 @@ export function breakCratesNear(
 
 /** Is point `c` (a projectile or swing target) touching prop `p`, with extra reach `r`? */
 function touches(p: PropState, c: Vec3, r: number): boolean {
-  const h = PROP_SIZE[p.kind].y;
+  const h = propSize(p).y;
   const horiz = Math.hypot(p.pos.x - c.x, p.pos.z - c.z);
   return horiz <= propRadius(p) + r && c.y >= p.pos.y - r && c.y <= p.pos.y + h + r;
 }
@@ -323,7 +338,7 @@ export function stepCombat(
         const dz = p.pos.z - f.pos.z;
         const dist = Math.hypot(dx, dz);
         if (dist - propRadius(p) > def.melee.range) return;
-        if (f.pos.y < p.pos.y - 1 || f.pos.y > p.pos.y + PROP_SIZE[p.kind].y + 1) return;
+        if (f.pos.y < p.pos.y - 1 || f.pos.y > p.pos.y + propSize(p).y + 1) return;
         const along = dist > 1e-6 ? (dx * w.aim.x + dz * w.aim.z) / dist : 1;
         // Up close the arc does not matter (you are hugging it).
         if (along < cosHalf && dist > propRadius(p) + 0.6) return;
