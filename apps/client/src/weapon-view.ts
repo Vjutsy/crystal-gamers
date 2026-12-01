@@ -1,41 +1,63 @@
 import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
-import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { type HeroId, heroes } from "@cg/shared";
+import { Kit } from "./models/kit.ts";
 
-/** Greybox weapon shapes until Phase 6 art. Local +Z = forward (the aim). */
+/**
+ * Low-poly weapons (SPEC-0006 step 3). Local +Z = forward (the aim). Returns the main part;
+ * the rest hangs off it (`mat` is the hero's weapon paint, used for the main material).
+ */
 function shape(scene: Scene, hero: HeroId, mat: StandardMaterial, parent: TransformNode | null): Mesh {
+  const k = new Kit(scene, `weapon-${hero}`);
+  const iron = k.paint("#5d5856");
+  const leather = k.paint("#5a3d2e");
   let m: Mesh;
   if (hero === "rubfir") {
-    // Big battle gauntlet.
-    m = CreateBox("gauntlet", { width: 0.45, height: 0.45, depth: 0.55 }, scene);
+    // A huge battle gauntlet: leather fist, iron knuckle plate with four spikes, a cuff.
+    m = k.add(k.box(0.45, 0.45, 0.55), k.paint("#6e3a33"), null);
+    k.add(k.box(0.5, 0.2, 0.12), iron, m, 0, 0.08, 0.3);
+    for (let i = 0; i < 4; i++) {
+      k.add(k.cyl(0, 0.04, 0.14, 4), iron, m, -0.18 + i * 0.12, 0.08, 0.42).rotation.x = Math.PI / 2;
+    }
+    k.add(k.cyl(0.27, 0.27, 0.12, 6), iron, m, 0, 0, -0.28).rotation.x = Math.PI / 2;
   } else if (hero === "nevetes") {
-    // Round shield facing forward.
-    m = CreateCylinder("shield", { diameter: 0.9, height: 0.1, tessellation: 24 }, scene);
+    // A round wooden shield: plank face, iron rim and boss, a painted ring.
+    m = k.add(k.cyl(0.45, 0.45, 0.08, 10), k.textured("wood", "#e6b8c4", 0.4), null);
     m.rotation.x = Math.PI / 2;
+    k.add(k.cyl(0.47, 0.47, 0.05, 10), iron, m, 0, -0.02, 0);
+    k.add(k.cyl(0.3, 0.3, 0.02, 10), k.paint("#efe0c4"), m, 0, 0.05, 0);
+    k.add(k.cyl(0.24, 0.24, 0.025, 10), k.textured("wood", "#e6b8c4", 0.4), m, 0, 0.055, 0);
+    k.add(k.blob(0.2, 0.12, 0.2), iron, m, 0, 0.08, 0);
   } else if (hero === "erl") {
-    // Long spear along the aim.
-    m = CreateCylinder("spear", { diameter: 0.07, height: 2.4, tessellation: 8 }, scene);
+    // A long ash spear with a leaf-shaped blade and a bound grip.
+    m = k.add(k.cyl(0.035, 0.035, 2.4, 5), k.textured("wood", "#e2d2b8", 0.3), null);
     m.rotation.x = Math.PI / 2;
-    const tip = CreateCylinder(
-      "tip",
-      { diameterTop: 0, diameterBottom: 0.18, height: 0.35, tessellation: 8 },
-      scene,
-    );
-    tip.position.y = 1.35;
-    tip.parent = m;
-    tip.material = mat;
+    k.add(k.blob(0.16, 0.5, 0.05), k.paint("#c8c4bd"), m, 0, 1.4, 0);
+    k.add(k.cyl(0.05, 0.05, 0.12, 5), leather, m, 0, 1.12, 0);
+    k.add(k.cyl(0.045, 0.045, 0.3, 5), leather, m, 0, -0.3, 0);
   } else {
-    // Coiled spiked whip.
-    m = CreateTorus("whip", { diameter: 0.5, thickness: 0.09, tessellation: 16 }, scene);
+    // A coiled whip of dark leather studded with thorns.
+    m = k.add(k.cyl(0.25, 0.25, 0.09, 8), leather, null);
     m.rotation.z = Math.PI / 2;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const thorn = k.add(
+        k.cyl(0, 0.03, 0.12, 3),
+        k.paint("#2e2420"),
+        m,
+        Math.cos(a) * 0.27,
+        0,
+        Math.sin(a) * 0.27,
+      );
+      thorn.rotation.set(0, -a, Math.PI / 2);
+    }
+    k.add(k.cyl(0.04, 0.04, 0.3, 5), k.paint("#8a6a48"), m, 0, 0, -0.3).rotation.x = Math.PI / 2;
   }
-  m.material = mat;
+  void mat;
   if (parent) m.parent = parent;
   return m;
 }

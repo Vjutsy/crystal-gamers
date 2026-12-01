@@ -1,23 +1,11 @@
 import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
-import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
-import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { PROP_SIZE, type Prop } from "@cg/shared";
-import { makeMaterial } from "./level-view.ts";
-
-/** Greybox colours per prop kind (Phase 6 replaces them). */
-const COLORS: Record<Prop["kind"], string> = {
-  crate: "#8a5a2b",
-  dummy: "#c9b27a",
-  cracked: "#9a958c",
-  gate: "#3d4452",
-  plate: "#b0662e",
-  lever: "#d9b13b",
-  totem: "#5b3f6e",
-};
+import { Kit } from "./models/kit.ts";
 
 export interface PropLook {
   broken: boolean;
@@ -25,12 +13,19 @@ export interface PropLook {
   on: boolean;
 }
 
-/** One dummy, crate, wall, gate, plate, lever or totem, and how it reacts. */
+/**
+ * Low-poly props (SPEC-0006 step 3), built to the same sizes as their colliders (PROP_SIZE):
+ * a straw training dummy, a rope-bound crate, a cracked rock slab, a plank gate with iron
+ * bands, a carved pressure stone, a wooden lever, a carved totem with an ember mouth.
+ */
 export class PropView {
-  private readonly mesh: Mesh;
-  private readonly mat: StandardMaterial;
-  /** Lever handle / plate top: the part that moves when used. */
-  private readonly moving: Mesh | null = null;
+  private readonly kit: Kit;
+  private readonly root: TransformNode;
+  /** The part that moves when used (lever handle, plate top). */
+  private moving: TransformNode | Mesh | null = null;
+  /** Glows when the plate or lever is used. */
+  private rune: Mesh | null = null;
+  private readonly base = new Map<string, Color3>();
 
   constructor(
     scene: Scene,
@@ -38,63 +33,132 @@ export class PropView {
     private readonly prop: Prop,
     i: number,
   ) {
+    const k = new Kit(scene, `prop${i}`);
+    this.kit = k;
     const s = PROP_SIZE[prop.kind];
-    this.mat = makeMaterial(scene, `prop${i}`, COLORS[prop.kind]);
-    let m: Mesh;
+    const root = k.node("root", null, prop.pos.x, prop.pos.y, prop.pos.z);
+    root.rotation.y = ((prop.yaw ?? 0) * Math.PI) / 180;
+    this.root = root;
+    const wood = k.textured("wood", "#d9c3a5", 0.5);
+    const iron = k.paint("#4a4543");
+    const rope = k.paint("#b59a6a");
+
     if (prop.kind === "dummy") {
-      m = CreateCylinder(`dummy${i}`, { diameter: s.x, height: s.y, tessellation: 12 }, scene);
-      const head = CreateSphere(`head${i}`, { diameter: 0.55, segments: 8 }, scene);
-      head.parent = m;
-      head.position.y = s.y / 2 + 0.2;
-      head.material = this.mat;
-    } else if (prop.kind === "totem") {
-      m = CreateCylinder(
-        `totem${i}`,
-        { diameterTop: s.x * 0.7, diameterBottom: s.x, height: s.y, tessellation: 6 },
-        scene,
+      // A straw sack on a post, a crossbar for arms, a sack head with a stitched face.
+      k.add(k.cyl(0.07, 0.08, s.y, 5), wood, root, 0, s.y / 2, 0);
+      const sack = k.add(
+        k.cyl(s.x * 0.42, s.x * 0.5, s.y * 0.55, 7),
+        k.paint("#c4a86e"),
+        root,
+        0,
+        s.y * 0.55,
+        0,
       );
-      // A glowing "mouth" on the side it shoots from.
-      const mouth = CreateBox(`mouth${i}`, { width: 0.35, height: 0.25, depth: 0.2 }, scene);
-      mouth.parent = m;
-      mouth.position.set(0, 1 - s.y / 2, s.x / 2 - 0.05);
-      const glow = makeMaterial(scene, `mouth${i}`, "#ffb347");
-      glow.emissiveColor.set(0.9, 0.45, 0.1);
-      mouth.material = glow;
+      sack.rotation.y = 0.3;
+      for (const y of [0.35, 0.7]) k.add(k.cyl(s.x * 0.47, s.x * 0.47, 0.05, 7), rope, root, 0, s.y * y, 0);
+      const bar = k.add(k.box(s.x * 1.9, 0.08, 0.08), wood, root, 0, s.y * 0.78, 0);
+      bar.rotation.z = 0.08;
+      k.add(k.blob(0.5, 0.48, 0.46), k.paint("#d2bd88"), root, 0, s.y + 0.15, 0);
+      k.add(k.box(0.06, 0.06, 0.02), k.paint("#2b211b"), root, -0.09, s.y + 0.2, 0.23);
+      k.add(k.box(0.06, 0.06, 0.02), k.paint("#2b211b"), root, 0.09, s.y + 0.2, 0.23);
+    } else if (prop.kind === "crate") {
+      k.add(k.box(s.x, s.y, s.z), wood, root, 0, s.y / 2, 0);
+      for (const y of [0.25, 0.75]) k.add(k.box(s.x * 1.02, 0.06, s.z * 1.02), rope, root, 0, s.y * y, 0);
+      const x = k.add(
+        k.box(0.08, s.y * 1.25, 0.04),
+        k.textured("wood", "#b89a7c", 0.5),
+        root,
+        0,
+        s.y / 2,
+        s.z / 2 + 0.01,
+      );
+      x.rotation.z = 0.78;
+    } else if (prop.kind === "cracked") {
+      // A slab of cliff rock with dark cracks running through it.
+      k.add(k.box(s.x, s.y, s.z), k.textured("rock", "#c9bfb2", 0.8), root, 0, s.y / 2, 0);
+      const crack = k.paint("#241c17");
+      const lines: [number, number, number, number][] = [
+        [0.1, 0.9, 0.35, 0.45],
+        [-0.3, 0.5, 0.15, -0.6],
+        [0.4, 0.3, 0.5, 0.7],
+      ];
+      for (const [x, y, len, ang] of lines) {
+        for (const side of [-1, 1]) {
+          const c = k.add(
+            k.box(0.07, s.y * len, 0.03),
+            crack,
+            root,
+            x * s.x * 0.4,
+            s.y * y,
+            side * (s.z / 2 + 0.01),
+          );
+          c.rotation.z = ang;
+        }
+      }
+    } else if (prop.kind === "gate") {
+      // Vertical planks, two iron bands with rivets, a ring handle.
+      const planks = 5;
+      const pw = s.x / planks;
+      for (let p = 0; p < planks; p++) {
+        const h = s.y * (0.96 + ((p * 37) % 7) * 0.008);
+        k.add(k.box(pw * 0.96, h, s.z), wood, root, -s.x / 2 + pw * (p + 0.5), h / 2, 0);
+      }
+      for (const y of [0.22, 0.78]) {
+        k.add(k.box(s.x * 1.02, 0.18, s.z * 1.3), iron, root, 0, s.y * y, 0);
+      }
+      k.add(k.cyl(0.13, 0.13, 0.05, 8), iron, root, s.x * 0.3, s.y * 0.5, s.z / 2 + 0.05).rotation.x =
+        Math.PI / 2;
+    } else if (prop.kind === "plate") {
+      // A round carved stone set in the ground; its rune glows once Rubfir slams it down.
+      const top = k.node("top", root);
+      k.add(k.cyl(s.x * 0.5, s.x * 0.55, s.y, 8), k.textured("block", "#b7ab98", 0.6), top, 0, s.y / 2, 0);
+      this.rune = k.add(k.cyl(s.x * 0.25, s.x * 0.25, 0.02, 3), k.paint("#6a5f52"), top, 0, s.y + 0.01, 0);
+      this.moving = top;
     } else if (prop.kind === "lever") {
-      m = CreateCylinder(`lever${i}`, { diameter: s.x, height: s.y, tessellation: 8 }, scene);
-      const handle = CreateBox(`handle${i}`, { width: 0.12, height: 0.9, depth: 0.12 }, scene);
-      handle.parent = m;
-      handle.position.y = s.y / 2 + 0.3;
-      handle.rotation.z = 0.6;
-      handle.material = this.mat;
-      this.moving = handle;
+      // A wooden post with an iron lever arm and a knob; it flips when pulled.
+      k.add(k.cyl(s.x * 0.45, s.x * 0.55, s.y, 6), wood, root, 0, s.y / 2, 0);
+      k.add(k.box(s.x * 1.2, 0.12, s.x * 1.2), iron, root, 0, s.y, 0);
+      const pivot = k.node("handle", root, 0, s.y, 0);
+      k.add(k.box(0.1, 0.9, 0.1), iron, pivot, 0, 0.45, 0);
+      k.add(k.blob(0.2, 0.2, 0.2), k.paint("#a0342c"), pivot, 0, 0.92, 0);
+      this.moving = pivot;
     } else {
-      m = CreateBox(`${prop.kind}${i}`, { width: s.x, height: s.y, depth: s.z }, scene);
+      // Totem: a carved stone pillar, stacked faces, Celtic bands, an ember mouth that shoots.
+      const stone = k.textured("block", "#9a8f9e", 0.5);
+      k.add(k.cyl(s.x * 0.42, s.x * 0.5, s.y * 0.55, 6), stone, root, 0, s.y * 0.275, 0);
+      k.add(k.cyl(s.x * 0.36, s.x * 0.42, s.y * 0.45, 6), stone, root, 0, s.y * 0.775, 0);
+      k.add(k.cyl(s.x * 0.15, s.x * 0.4, 0.25, 6), k.paint("#5b4a5e"), root, 0, s.y + 0.12, 0);
+      for (const y of [0.55, 0.98])
+        k.add(k.cyl(s.x * 0.47, s.x * 0.47, 0.06, 6), k.paint("#6d5a72"), root, 0, s.y * y, 0);
+      const ember = k.paint("#ffb347", "#e0701c");
+      k.add(k.box(0.36, 0.2, 0.12), ember, root, 0, 1, s.x * 0.42);
+      for (const side of [-1, 1])
+        k.add(k.box(0.1, 0.08, 0.06), ember, root, side * 0.14, s.y * 0.8, s.x * 0.37);
     }
-    m.material = this.mat;
-    m.position.set(prop.pos.x, prop.pos.y + s.y / 2, prop.pos.z);
-    m.rotation.y = ((prop.yaw ?? 0) * Math.PI) / 180;
-    if (prop.kind !== "plate") shadows.addShadowCaster(m, true);
-    m.receiveShadows = true;
-    this.mesh = m;
+    for (const m of k.meshes) {
+      m.receiveShadows = true;
+      if (prop.kind !== "plate") shadows.addShadowCaster(m);
+    }
+    for (const m of k.materials) this.base.set(m.name, m.emissiveColor.clone());
   }
 
   update(look: PropLook) {
-    const m = this.mesh;
-    m.setEnabled(!look.broken);
-    const k = Math.min(1, look.flash / 0.25);
-    this.mat.emissiveColor.set(k * 0.9, k * 0.9, k * 0.8);
-    const s = PROP_SIZE[this.prop.kind];
-    if (this.prop.kind === "plate") {
-      // Pressed down and lit once Rubfir has slammed it.
-      m.scaling.y = look.on ? 0.3 : 1;
-      m.position.y = this.prop.pos.y + (s.y * m.scaling.y) / 2;
-      if (look.on) this.mat.emissiveColor.set(0.5, 0.25, 0.05);
-    } else if (this.prop.kind === "lever") {
-      if (this.moving) this.moving.rotation.z = look.on ? -0.6 : 0.6;
-      if (look.on) this.mat.emissiveColor.set(0.4, 0.3, 0);
-    } else if (this.prop.kind === "crate" || this.prop.kind === "dummy" || this.prop.kind === "cracked") {
-      m.scaling.set(1 + k * 0.08, 1 - k * 0.06, 1 + k * 0.08);
+    this.root.setEnabled(!look.broken);
+    const f = Math.min(1, look.flash / 0.25);
+    for (const m of this.kit.materials) {
+      const b = this.base.get(m.name) ?? Color3.Black();
+      m.emissiveColor.set(b.r + f * 0.8, b.g + f * 0.8, b.b + f * 0.7);
+    }
+    const kind = this.prop.kind;
+    if (kind === "plate" && this.moving) {
+      // Pressed into the ground, rune lit in turquoise.
+      this.moving.position.y = look.on ? -PROP_SIZE.plate.y * 0.7 : 0;
+      const rune = this.rune?.material as StandardMaterial | undefined;
+      rune?.emissiveColor.set(0, look.on ? 0.6 : 0, look.on ? 0.55 : 0);
+    } else if (kind === "lever" && this.moving) {
+      this.moving.rotation.z = look.on ? -0.7 : 0.7;
+    } else if (kind === "crate" || kind === "dummy" || kind === "cracked") {
+      this.root.scaling.set(1 + f * 0.08, 1 - f * 0.06, 1 + f * 0.08);
     }
   }
 }
