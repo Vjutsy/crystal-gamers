@@ -261,7 +261,17 @@ export class Decor {
       if (solids.some((s) => inside(s, x, z, 5))) continue;
       if (!solids.some((s) => inside(s, x, z, 22))) continue;
       const r = 1.2 + rng() * 2.6;
-      const h = 5 + rng() * 14;
+      // A stack between the camera and the level must not hide the path: the iso camera looks
+      // along +X+Z, down at 35°, so a stack h tall covers about 1.4 h of ground behind it.
+      // Keep it short enough to clear the first piece of level in that direction.
+      let h = 5 + rng() * 14;
+      for (let t = r; t < h * VIEW_REACH; t += 1) {
+        if (solids.some((s) => inside(s, x + VIEW.x * t, z + VIEW.z * t, 1))) {
+          h = Math.min(h, (t - r) / VIEW_REACH);
+          break;
+        }
+      }
+      if (h < 3) continue;
       const root = kit.node(`stack${placed++}`, null, x, seaY - 1, z);
       const segs = 2 + Math.floor(rng() * 2);
       let y = 0;
@@ -352,6 +362,11 @@ function toWorld(s: Solid, lx: number, lz: number, yaw: number) {
 }
 
 /** Is world (x, z) within `pad` m of a solid's footprint? */
+/** Where the iso camera looks, on the ground plane. */
+const VIEW = { x: Math.SQRT1_2, z: Math.SQRT1_2 };
+/** Ground covered behind something, per metre of its height (1 / tan 35.26°). */
+const VIEW_REACH = Math.SQRT2;
+
 function inside(s: Solid, x: number, z: number, pad: number) {
   const yaw = ((s.rot?.[1] ?? 0) * Math.PI) / 180;
   const dx = x - s.pos.x;

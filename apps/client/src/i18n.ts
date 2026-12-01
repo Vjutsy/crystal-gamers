@@ -19,7 +19,31 @@ const dict = {
       again: "Ще раз",
       lobby: "У лобі",
     },
-    hint: "WASD / стрілки — рух, Пробіл — стрибок (ще раз у повітрі — прийом героя), Shift — спін-деш (тримай і відпусти), E — підняти друга",
+    hint: "WASD / стрілки — рух, Пробіл — стрибок (ще раз у повітрі — прийом героя), Shift — спін-деш (тримай і відпусти), ЛКМ — удар, ПКМ — кинути зброю, E — підняти друга",
+    hintShort: "H — керування",
+    lessons: {
+      spring: () => "Пружина: стань на неї — підкине вгору",
+      booster: () => "Прискорювач: пробіжи по ньому — кине вперед",
+      spikes: () => "Шипи! Перестрибни (Пробіл)",
+      crate: () => "Ящик: розбий ударами (ЛКМ)",
+      lever: () => "Важіль: вдар (ЛКМ) або влуч кинутою зброєю (ПКМ) — відчинить браму",
+      plate: (h: string | null) =>
+        h === "rubfir"
+          ? "Плита: стрибни і вдар згори (Пробіл ще раз у повітрі)"
+          : "Плиту продавлює лише Рубфір — ударом згори",
+      cracked: (h: string | null) =>
+        h === "rubfir"
+          ? "Тріснута стіна: твій удар (ЛКМ) ламає її відразу"
+          : "Тріснута стіна: бий (ЛКМ) багато разів — або поклич Рубфіра",
+      totem: (h: string | null) =>
+        h === "nevetes"
+          ? "Тотем: підстав щит під його стрілу — вона полетить назад і розіб'є його"
+          : "Тотем стріляє. Його розбиває лише стріла, відбита щитом Неветес",
+      cage: () => "Клітка з духом: розбий (ЛКМ) — дух полетить за тобою",
+      spiritGate: () => "Брама духів: приведи сюди духів із кліток, і вона розчиниться",
+      enemy: () => "Ворог! ЛКМ — удар, ПКМ — кинути зброю",
+      revive: () => "Друг упав: підійди й натисни E",
+    },
     invite: "Скопіювати запрошення",
     disconnected: "(зв'язок втрачено)",
     copied: "Посилання скопійовано ✓",
@@ -74,7 +98,31 @@ const dict = {
       again: "Play again",
       lobby: "To the lobby",
     },
-    hint: "WASD / arrows — move, Space — jump (again in the air — hero trick), Shift — spin dash (hold and release), E — revive a friend",
+    hint: "WASD / arrows — move, Space — jump (again in the air — hero trick), Shift — spin dash (hold and release), LMB — hit, RMB — throw your weapon, E — revive a friend",
+    hintShort: "H — controls",
+    lessons: {
+      spring: () => "Spring: step on it to bounce up",
+      booster: () => "Booster: run over it to be flung forward",
+      spikes: () => "Spikes! Jump over them (Space)",
+      crate: () => "Crate: break it with blows (LMB)",
+      lever: () => "Lever: hit it (LMB) or throw your weapon at it (RMB) to open the gate",
+      plate: (h: string | null) =>
+        h === "rubfir"
+          ? "Plate: jump and slam down (Space again in the air)"
+          : "Only Rubfir can press this plate, slamming down from a jump",
+      cracked: (h: string | null) =>
+        h === "rubfir"
+          ? "Cracked wall: one blow of yours (LMB) breaks it"
+          : "Cracked wall: hit it (LMB) many times — or call Rubfir",
+      totem: (h: string | null) =>
+        h === "nevetes"
+          ? "Totem: block its bolt with your shield and it flies back to smash it"
+          : "The totem shoots. Only a bolt bounced back by Nevetes' shield breaks it",
+      cage: () => "Spirit cage: break it (LMB) and the spirit follows you",
+      spiritGate: () => "Spirit gate: bring spirits from the cages and it melts away",
+      enemy: () => "Enemy! LMB — hit, RMB — throw your weapon",
+      revive: () => "A friend is down: go to them and press E",
+    },
     invite: "Copy invite link",
     disconnected: "(connection lost)",
     copied: "Link copied ✓",
