@@ -24,6 +24,7 @@ import {
   spiritTarget,
   tuning,
 } from "@cg/shared";
+import { type AudioSettings, loadAudioSettings, SoundDirector, saveAudioSettings } from "./audio/director.ts";
 import { RavenView } from "./boss-view.ts";
 import { maybeShowDebugPanel } from "./debug-panel.ts";
 import { RunnerView } from "./enemy-view.ts";
@@ -161,6 +162,32 @@ let bossBannerT = 0;
 let lastBossMode = "";
 
 /** Boss health (and balance, while it flies) at the top of the screen during the fight. */
+/** The ♪ button and its panel: effects and music volume, and mute (also the M key). */
+function setupAudioPanel(s: AudioSettings, onChange: (s: AudioSettings) => void) {
+  const panel = $("audio-panel");
+  $("audio-toggle").addEventListener("click", () => {
+    panel.hidden = !panel.hidden;
+  });
+  const sfx = $("vol-sfx") as HTMLInputElement;
+  const music = $("vol-music") as HTMLInputElement;
+  const mute = $("vol-mute") as HTMLInputElement;
+  const read = () => ({
+    sfx: Number(sfx.value) / 100,
+    music: Number(music.value) / 100,
+    muted: mute.checked,
+  });
+  for (const el of [sfx, music, mute]) el.addEventListener("input", () => onChange(read()));
+  syncAudioPanel(s);
+  $("audio-ui").hidden = false;
+}
+
+function syncAudioPanel(s: AudioSettings) {
+  ($("vol-sfx") as HTMLInputElement).value = String(Math.round(s.sfx * 100));
+  ($("vol-music") as HTMLInputElement).value = String(Math.round(s.music * 100));
+  ($("vol-mute") as HTMLInputElement).checked = s.muted;
+  $("audio-toggle").textContent = s.muted ? "🔇" : "♪";
+}
+
 /** "Spirits: 2 / 5 brought · 1 with you" for the first gate still shut (SPEC-0007). */
 function updateSpiritHud(f: Frame, props: { kind: string; part?: number; broken: boolean; count: number }[]) {
   const el = $("spirits");
@@ -346,9 +373,26 @@ async function start() {
   if (net) showInvite(net.roomId);
   else $("status").textContent = tr.solo;
   canvas.focus();
+  // Sound (SPEC-0006 step 5): starts on this click; any later key or click wakes it if needed.
+  let audioSettings = loadAudioSettings();
+  const sound = new SoundDirector(level, audioSettings);
+  sound.start();
+  for (const ev of ["pointerdown", "keydown"]) window.addEventListener(ev, () => sound.start());
+  setupAudioPanel(audioSettings, (s) => {
+    audioSettings = s;
+    sound.apply(s);
+    saveAudioSettings(s);
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.code !== "KeyM" || e.repeat) return;
+    audioSettings = { ...audioSettings, muted: !audioSettings.muted };
+    sound.apply(audioSettings);
+    saveAudioSettings(audioSettings);
+    syncAudioPanel(audioSettings);
+  });
   // For poking at the game from the browser console (and automated checks) in ?debug mode.
   if (new URLSearchParams(location.search).has("debug"))
-    Object.assign(window, { cg: { session, world, scene } });
+    Object.assign(window, { cg: { session, world, scene, sound } });
 
   let acc = 0;
   const follow = Vector3.Zero();
@@ -362,6 +406,7 @@ async function start() {
     const f = session.frame(acc / SIM_DT, dt);
     const { x, y, z } = f.me.pos;
     if (!f.myHero) return; // waiting for the first snapshot
+    sound.frame(f, dt);
     const feetY = y - heroFeet(f.myHero);
 
     const me = localHeroView(f.myHero);
