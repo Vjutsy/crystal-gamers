@@ -36,23 +36,32 @@ describe("Cliffs over the sea", () => {
 });
 
 describe("Cliffs over the sea, in motion", () => {
-  it("lets Nevetes standing in the totem lane bat a bolt back and break the totem", () => {
-    const world = new PhysicsWorld(cliffsLevel);
-    const game = createGame(world, cliffsLevel, ["a"], ["nevetes"]);
-    game.enemies.length = 0;
-    const h = game.heroes.a;
-    const node = cliffsLevel.route?.nodes.find((n) => n.id === "lane");
-    if (!h || !node) throw new Error("setup");
-    const st = standHeight(heroTuning("nevetes"));
-    h.mover = { ...h.mover, pos: { x: node.pos.x, y: node.pos.y + st + 0.05, z: node.pos.z } };
-    // Aim up the lane (screen up).
-    const up = rotateY({ x: 0, y: 0, z: 1 }, SCREEN_YAW_DEG);
-    const totem = game.props.find((p) => p.kind === "totem");
-    for (let i = 0; i < 600 && !totem?.broken; i++) {
-      stepGame(world, game, { a: { ...NO_INPUT, aimX: up.x, aimZ: up.z } }, SIM_DT);
-    }
-    expect(totem?.broken).toBe(true);
-  });
+  for (const lane of ["lane", "lane-bottom"]) {
+    it(`lets Nevetes standing at ${lane} bat a bolt back and break that lane's totem`, () => {
+      const world = new PhysicsWorld(cliffsLevel);
+      const game = createGame(world, cliffsLevel, ["a"], ["nevetes"]);
+      game.enemies.length = 0;
+      const h = game.heroes.a;
+      const node = cliffsLevel.route?.nodes.find((n) => n.id === lane);
+      if (!h || !node) throw new Error("setup");
+      const st = standHeight(heroTuning("nevetes"));
+      h.mover = { ...h.mover, pos: { x: node.pos.x, y: node.pos.y + st + 0.05, z: node.pos.z } };
+      // Aim up the lane (screen up).
+      const up = rotateY({ x: 0, y: 0, z: 1 }, SCREEN_YAW_DEG);
+      // The totem straight up the lane from the node.
+      const totem = game.props
+        .filter((p) => p.kind === "totem")
+        .sort(
+          (a, b) =>
+            Math.hypot(a.pos.x - node.pos.x, a.pos.z - node.pos.z) -
+            Math.hypot(b.pos.x - node.pos.x, b.pos.z - node.pos.z),
+        )[0];
+      for (let i = 0; i < 600 && !totem?.broken; i++) {
+        stepGame(world, game, { a: { ...NO_INPUT, aimX: up.x, aimZ: up.z } }, SIM_DT);
+      }
+      expect(totem?.broken).toBe(true);
+    });
+  }
 
   beforeAll(async () => {
     await initPhysics();
@@ -74,38 +83,46 @@ describe("Cliffs over the sea, in motion", () => {
       expect(top).toBeGreaterThan(1.9);
     });
 
-    it(`${hero} waiting at the corridor's end is out of the totem's reach`, () => {
-      const world = new PhysicsWorld(cliffsLevel);
-      const game = createGame(world, cliffsLevel, ["a"], [hero]);
-      game.enemies.length = 0;
-      const h = game.heroes.a;
-      const node = cliffsLevel.route?.nodes.find((n) => n.id === "corridor-end");
-      if (!h || !node) throw new Error("setup");
-      const st = standHeight(heroTuning(hero));
-      h.mover = { ...h.mover, pos: { x: node.pos.x, y: node.pos.y + st + 0.05, z: node.pos.z } };
-      let hits = 0;
-      for (let i = 0; i < 600; i++) {
-        const ev = stepGame(world, game, { a: NO_INPUT }, SIM_DT);
-        hits += ev.filter((e) => e.type === "boltHit").length;
-      }
-      expect(hits).toBe(0);
-      expect(h.downed).toBe(0);
-    });
+    for (const spot of ["corridor-end", "court"])
+      it(`${hero} waiting at ${spot} is out of the totems' reach`, () => {
+        const world = new PhysicsWorld(cliffsLevel);
+        const game = createGame(world, cliffsLevel, ["a"], [hero]);
+        game.enemies.length = 0;
+        const h = game.heroes.a;
+        const node = cliffsLevel.route?.nodes.find((n) => n.id === spot);
+        if (!h || !node) throw new Error("setup");
+        const st = standHeight(heroTuning(hero));
+        h.mover = { ...h.mover, pos: { x: node.pos.x, y: node.pos.y + st + 0.05, z: node.pos.z } };
+        let hits = 0;
+        for (let i = 0; i < 600; i++) {
+          const ev = stepGame(world, game, { a: NO_INPUT }, SIM_DT);
+          hits += ev.filter((e) => e.type === "boltHit").length;
+        }
+        expect(hits).toBe(0);
+        expect(h.downed).toBe(0);
+      });
 
-    it(`the spring by the broken bridge throws ${hero} up onto the ledge`, () => {
-      const world = new PhysicsWorld(cliffsLevel);
-      const game = createGame(world, cliffsLevel, ["a"], [hero]);
-      const spring = cliffsLevel.objects?.find((o) => o.kind === "spring");
-      const h = game.heroes.a;
-      if (!spring || !h) throw new Error("setup");
+    it(`every spring throws ${hero} up onto the ledge above it`, () => {
+      const springs = (cliffsLevel.objects ?? []).filter((o) => o.kind === "spring");
+      expect(springs.length).toBeGreaterThanOrEqual(3);
       const t = heroTuning(hero);
-      h.mover = {
-        ...h.mover,
-        pos: { x: spring.pos.x, y: spring.pos.y + standHeight(t) + 0.3, z: spring.pos.z },
-      };
-      for (let i = 0; i < 240; i++) stepGame(world, game, { a: { ...NO_INPUT } }, SIM_DT);
-      expect(h.mover.pos.y - standHeight(t)).toBeGreaterThan(5.1);
-      expect(h.mover.grounded).toBe(true);
+      for (const spring of springs) {
+        const world = new PhysicsWorld(cliffsLevel);
+        const game = createGame(world, cliffsLevel, ["a"], [hero]);
+        game.enemies.length = 0;
+        const h = game.heroes.a;
+        if (!h) throw new Error("setup");
+        h.mover = {
+          ...h.mover,
+          pos: { x: spring.pos.x, y: spring.pos.y + standHeight(t) + 0.3, z: spring.pos.z },
+        };
+        for (let i = 0; i < 240; i++) stepGame(world, game, { a: { ...NO_INPUT } }, SIM_DT);
+        // Every ledge is 4.2 m above its spring.
+        expect(h.mover.pos.y - standHeight(t), `spring at y ${spring.pos.y}`).toBeGreaterThan(
+          spring.pos.y + 3.9,
+        );
+        expect(h.mover.grounded).toBe(true);
+      }
     });
   }
 });
