@@ -72,7 +72,7 @@ describe("heavy plate: only Rubfir's slam presses it", () => {
   }
 });
 
-describe("lever: only Emi's whip pulls it, from a distance", () => {
+describe("lever: any thrown weapon pulls it from a distance (playtest: it seemed dead)", () => {
   for (const hero of HERO_IDS) {
     it(`${hero}`, () => {
       const { world, game } = setup(
@@ -81,7 +81,21 @@ describe("lever: only Emi's whip pulls it, from a distance", () => {
       );
       play(world, game, () => ({}), 20);
       play(world, game, (i) => ({ a: { ...up, throw: i < 2 } }), 80);
-      expect(game.props[1]?.broken, "gate open").toBe(hero === "emi");
+      expect(game.props[1]?.broken, "gate open").toBe(true);
+    });
+  }
+});
+
+describe("lever: a blow up close pulls it too", () => {
+  for (const hero of HERO_IDS) {
+    it(`${hero}`, () => {
+      const { world, game } = setup(
+        [hero],
+        [{ kind: "lever", opens: "g", pos: { x: 0, y: 0, z: 1.2 } }, gate(-6)],
+      );
+      play(world, game, () => ({}), 20);
+      play(world, game, (i) => ({ a: { ...up, attack: i < 2 } }), 30);
+      expect(game.props[1]?.broken, "gate open").toBe(true);
     });
   }
 });
