@@ -70,7 +70,18 @@ export type LevelObject = Spring | Booster | Spikes | Checkpoint;
  * - lever: pulled by Emi's thrown whip, from a distance;
  * - totem: shoots bolts along its facing; only a bolt reflected by Nevetes' shield destroys it.
  */
-export type PropKind = "dummy" | "crate" | "cracked" | "gate" | "plate" | "lever" | "totem";
+export type PropKind =
+  | "dummy"
+  | "crate"
+  | "cracked"
+  | "gate"
+  | "plate"
+  | "lever"
+  | "totem"
+  /** Holds a spirit (SPEC-0007); any blow breaks it. */
+  | "cage"
+  /** Glowing barrier at the end of a part: opens once enough spirits are brought (SPEC-0007). */
+  | "spiritGate";
 
 export interface Prop {
   kind: PropKind;
@@ -84,6 +95,10 @@ export interface Prop {
   opens?: string;
   /** Totem: how far its bolts fly, m (default: as far as `tuning.keys.boltLife` takes them). */
   range?: number;
+  /** Cage, spirit gate: which part of the level it belongs to (SPEC-0007), from 0. */
+  part?: number;
+  /** Spirit gate: span across the path, m (default: the gate's own width). */
+  width?: number;
 }
 
 /** Where an enemy stands at the start (and comes back to after a while, SPEC-0004). */
@@ -93,6 +108,8 @@ export interface EnemySpawn {
   pos: Vec3;
   /** Facing while idle, degrees around Y. */
   yaw?: number;
+  /** Carries a spirit of this part of the level (SPEC-0007). */
+  part?: number;
 }
 
 /** The boss arena (SPEC-0004): a round floor; the gate closes once every hero is inside. */

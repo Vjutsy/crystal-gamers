@@ -40,7 +40,15 @@ export const PROP_SIZE: Record<Prop["kind"], Vec3> = {
   plate: { x: 1.6, y: 0.15, z: 1.6 },
   lever: { x: 0.4, y: 1.3, z: 0.4 },
   totem: { x: 0.9, y: 1.6, z: 0.9 },
+  cage: { x: 1, y: 1.2, z: 1 },
+  spiritGate: { x: 3, y: 4, z: 0.5 },
 };
+
+/** A prop's box: its kind's size, with a spirit gate's own span across the path. */
+export function propSize(p: Pick<Prop, "kind" | "width">): Vec3 {
+  const s = PROP_SIZE[p.kind];
+  return p.width ? { ...s, x: p.width } : s;
+}
 
 /** Props you walk over rather than into. */
 export function propIsSolid(kind: Prop["kind"]): boolean {
@@ -78,7 +86,7 @@ export class PhysicsWorld {
     this.props = level.props ?? [];
     this.props.forEach((p, i) => {
       if (!propIsSolid(p.kind)) return;
-      const size = PROP_SIZE[p.kind];
+      const size = propSize(p);
       const q = quatFromEulerDeg(0, p.yaw ?? 0, 0);
       const desc = RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2)
         .setTranslation(p.pos.x, p.pos.y + size.y / 2, p.pos.z)

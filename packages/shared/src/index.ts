@@ -4,6 +4,7 @@ export * from "./game/boss.ts";
 export * from "./game/combat.ts";
 export * from "./game/enemies.ts";
 export * from "./game/game.ts";
+export * from "./game/spirits.ts";
 export * from "./heroes.ts";
 export * from "./input.ts";
 export * from "./level/builder.ts";

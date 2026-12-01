@@ -33,6 +33,8 @@ export class LevelBuilder {
   readonly solids: Solid[] = [];
   readonly objects: LevelObject[] = [];
   readonly props: Prop[] = [];
+  /** Part of the level being built (SPEC-0007): each spirit gate closes one. */
+  private part = 0;
   readonly crystals: Vec3[] = [];
   readonly enemies: EnemySpawn[] = [];
   readonly nodes: RouteNode[] = [];
@@ -139,8 +141,28 @@ export class LevelBuilder {
     return this;
   }
 
+  /** A runner; it carries a spirit of the current part (SPEC-0007). */
   runner(pos: Vec3, yaw?: number) {
-    this.enemies.push({ kind: "runner", pos, yaw });
+    this.enemies.push({ kind: "runner", pos, yaw, part: this.part });
+    return this;
+  }
+
+  /**
+   * A spirit cage of the current part, tucked away at `pos`, with a route node `id` there,
+   * linked from `from` (so the validator knows everyone can get to it).
+   */
+  cage(id: string, pos: Vec3, from: string, jumps: RouteJump[] = []) {
+    this.props.push({ kind: "cage", pos, part: this.part });
+    return this.node(id, pos).path(from, id, jumps);
+  }
+
+  /**
+   * The glowing gate that closes the current part: `width` m across the path, turned `yaw`°
+   * (0 = spanning X). It opens once the team brings it enough of this part's spirits.
+   */
+  spiritGate(pos: Vec3, width: number, yaw = 0) {
+    this.props.push({ kind: "spiritGate", pos, part: this.part, width, yaw });
+    this.part++;
     return this;
   }
 

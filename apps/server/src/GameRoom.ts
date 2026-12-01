@@ -22,6 +22,7 @@ import {
   PhysicsWorld,
   removeHero,
   SIM_DT,
+  SPIRIT_STATES,
   sanitizeInputMessage,
   stepGame,
 } from "@cg/shared";
@@ -35,6 +36,7 @@ import {
   ProjectileState,
   PropStateSchema,
   ScatteredState,
+  SpiritSchema,
 } from "./schema.ts";
 import { tickStats } from "./tick-stats.ts";
 
@@ -254,6 +256,20 @@ export class GameRoom extends Room<{ state: GameState }> {
       v.broken = p.broken;
       v.flash = p.flash;
       v.on = p.on;
+      v.count = p.count;
+    });
+    this.game.spirits.forEach((sp, i) => {
+      let v = s.spirits[i];
+      if (!v) {
+        v = new SpiritSchema();
+        s.spirits[i] = v;
+      }
+      v.x = sp.pos.x;
+      v.y = sp.pos.y;
+      v.z = sp.pos.z;
+      v.state = SPIRIT_STATES.indexOf(sp.state);
+      v.part = sp.part;
+      v.carrier = sp.carrier ?? "";
     });
     const flying = new Set<string>();
     for (const pr of this.game.projectiles) {

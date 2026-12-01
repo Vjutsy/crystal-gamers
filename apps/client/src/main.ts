@@ -13,7 +13,17 @@ import { CreatePolyhedron } from "@babylonjs/core/Meshes/Builders/polyhedronBuil
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
-import { type HeroId, heroes, initPhysics, isHeroId, levelById, PhysicsWorld, SIM_DT } from "@cg/shared";
+import {
+  type HeroId,
+  heroes,
+  initPhysics,
+  isHeroId,
+  levelById,
+  PhysicsWorld,
+  SIM_DT,
+  spiritTarget,
+  tuning,
+} from "@cg/shared";
 import { RavenView } from "./boss-view.ts";
 import { maybeShowDebugPanel } from "./debug-panel.ts";
 import { RunnerView } from "./enemy-view.ts";
@@ -30,6 +40,7 @@ import { InkPage } from "./render/ink.ts";
 import { buildSea, DAYLIGHT } from "./render/look.ts";
 import { cliffShade, registerToon } from "./render/toon.ts";
 import { type Frame, NetSession, type Session, SoloSession } from "./session.ts";
+import { SpiritViews } from "./spirit-view.ts";
 import { WayArrow } from "./way-arrow.ts";
 import { ThrownWeapon } from "./weapon-view.ts";
 
@@ -108,6 +119,9 @@ cliffShade.seaY = look.sea ? look.sea.y : -1000;
 buildLevel(scene, level, shadows);
 if (look.sea) buildSea(scene, look.sea.y);
 const wayArrow = new WayArrow(scene, level);
+const spiritViews = new SpiritViews(scene);
+/** Static facts about the level's props, joined with their live state for the spirit hint. */
+const levelProps = level.props ?? [];
 new InkPage(scene, camera, look);
 
 // --- Crystals ---------------------------------------------------------------------
@@ -144,6 +158,25 @@ let bossBannerT = 0;
 let lastBossMode = "";
 
 /** Boss health (and balance, while it flies) at the top of the screen during the fight. */
+/** "Spirits: 2 / 5 brought · 1 with you" for the first gate still shut (SPEC-0007). */
+function updateSpiritHud(f: Frame, props: { kind: string; part?: number; broken: boolean; count: number }[]) {
+  const el = $("spirits");
+  let gate: (typeof props)[number] | null = null;
+  for (const p of props) {
+    if (p.kind !== "spiritGate" || p.broken) continue;
+    if (!gate || (p.part ?? 0) < (gate.part ?? 0)) gate = p;
+  }
+  if (!gate) {
+    el.textContent = "";
+    return;
+  }
+  const part = gate.part ?? 0;
+  const mine = f.spirits.filter(
+    (s) => s.part === part && s.state === "following" && s.carrier === f.myId,
+  ).length;
+  el.textContent = tr.spirits(gate.count, tuning.spirits.perGate, mine);
+}
+
 function updateBossHud(b: Frame["boss"], dt: number) {
   const box = $("boss");
   if (b && b.mode === "dead" && lastBossMode !== "dead" && lastBossMode !== "") bossBannerT = 3;
@@ -333,7 +366,22 @@ async function start() {
     // Sunk into the sea (falling to the checkpoint): no flat silhouette of the capsule.
     if (localSilhouette) localSilhouette.isVisible = feetY > SEA_Y;
     const bossFight = f.boss !== null && f.boss.mode !== "waiting" && f.boss.mode !== "dead";
-    wayArrow.update({ x, y: feetY, z }, f.me.downed <= 0 && !bossFight && f.finished === null, dt);
+    // While a spirit gate still lacks spirits, the arrow leads to the nearest one (SPEC-0007).
+    const liveProps = levelProps.map((p, i) => ({
+      kind: p.kind,
+      part: p.part,
+      broken: f.props[i]?.broken ?? false,
+      count: f.props[i]?.count ?? 0,
+    }));
+    const spiritGoal = spiritTarget(f.spirits, liveProps, { x, y: feetY, z });
+    wayArrow.update(
+      { x, y: feetY, z },
+      f.me.downed <= 0 && !bossFight && f.finished === null,
+      dt,
+      spiritGoal,
+    );
+    spiritViews.update(f.spirits, dt);
+    updateSpiritHud(f, liveProps);
     me.setName(f.myName);
     me.placeLabel(canvas);
 

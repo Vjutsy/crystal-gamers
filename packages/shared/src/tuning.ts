@@ -83,6 +83,25 @@ export const tuning = {
     dashTime: 0.2,
   },
   /** Level keys (SPEC-0003 step 4). */
+  /** Spirits (SPEC-0007): bring enough to the glowing gate at the end of each part. */
+  spirits: {
+    /** Spirits a gate needs before it opens */
+    perGate: 5,
+    /** m from a hero's centre within which a free spirit joins them */
+    catchRadius: 1.4,
+    /** m/s a following spirit flies to its place in the line */
+    followSpeed: 14,
+    /** m between spirits in a hero's line */
+    followGap: 0.8,
+    /** m above the feet the spirits fly */
+    height: 1.4,
+    /** m a hit throws a hero's spirits away from them */
+    scatterRadius: 3,
+    /** m/s a free spirit drifts back to where it was freed */
+    returnSpeed: 1.2,
+    /** m from the gate (horizontal) within which a carried spirit flies in */
+    deliverRadius: 4.5,
+  },
   keys: {
     /** Damage a blow needs to break a cracked wall (Rubfir hits for 3, everyone else less) */
     crackedPower: 3,
