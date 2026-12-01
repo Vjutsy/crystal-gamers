@@ -350,7 +350,7 @@ function wrap(room: Room): Net {
   saveSeat(seat);
   // Keep the "last seen" time fresh so a later visit knows whether the seat can still be waiting.
   setInterval(() => saveSeat(seat), 2000);
-  addEventListener("pagehide", () => saveSeat(seat));
+  addEventListener("pagehide", () => saveSeat(seat, true));
 
   const incoming: { at: number; snap: Snapshot }[] = [];
   const recvDelay = makeDelayer();
@@ -391,15 +391,20 @@ function wrap(room: Room): Net {
   };
 }
 
-/** Our seat in a room, remembered across reloads (sessionStorage) and reopened links (localStorage). */
+/** Our seat in a room, remembered across reloads (sessionStorage) and reopened links (localStorage, once the old page closed). */
 interface Seat {
   room: string;
   token: string;
 }
 const SEAT_KEY = "cg-seat";
 
-function saveSeat(seat: Seat) {
-  const value = JSON.stringify({ ...seat, at: Date.now() });
+/**
+ * `closed`: the page is going away. Only then may another page of this browser (a reopened
+ * invite link) take the seat from localStorage; a second tab opened while this one still
+ * plays must join as a new player instead of stealing it.
+ */
+function saveSeat(seat: Seat, closed = false) {
+  const value = JSON.stringify({ ...seat, at: Date.now(), closed });
   try {
     sessionStorage.setItem(SEAT_KEY, value);
     localStorage.setItem(SEAT_KEY, value);
@@ -410,11 +415,15 @@ function saveSeat(seat: Seat) {
 
 /** The seat for this room if it may still be held for us (the server keeps it RECONNECT_SECONDS). */
 export function savedSeat(room: string, maxAgeMs = 20_000): Seat | null {
-  for (const store of [() => sessionStorage, () => localStorage]) {
+  for (const [store, mustBeClosed] of [
+    [() => sessionStorage, false],
+    [() => localStorage, true],
+  ] as const) {
     try {
       const raw = store().getItem(SEAT_KEY);
       if (!raw) continue;
-      const s = JSON.parse(raw) as Seat & { at: number };
+      const s = JSON.parse(raw) as Seat & { at: number; closed?: boolean };
+      if (mustBeClosed && s.closed !== true) continue;
       if (s.room === room && Date.now() - s.at < maxAgeMs && typeof s.token === "string") return s;
     } catch {
       // ignore junk
