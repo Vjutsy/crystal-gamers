@@ -29,6 +29,8 @@ export interface PlayerSnap {
   slot: number;
   hero: HeroId;
   connected: boolean;
+  /** In the pause menu (SPEC-0008). */
+  paused: boolean;
   lastSeq: number;
   mover: MoverState;
   crystals: number;
@@ -104,6 +106,8 @@ export interface Net {
   send(seq: number, input: InputFrame): void;
   /** Asks the server to start the finished level again. */
   restart(): void;
+  /** Tells the others we are in the pause menu (or back). */
+  pause(on: boolean): void;
   /** Snapshots that have "arrived" (after simulated delay), oldest first. Empties the queue. */
   takeSnapshots(): Snapshot[];
   /** Last measured round trip, ms (includes simulated lag). */
@@ -132,6 +136,7 @@ function toSnapshot(state: any): Snapshot {
       slot: p.slot,
       hero: isHeroId(p.hero) ? p.hero : "rubfir",
       connected: p.connected,
+      paused: p.paused ?? false,
       lastSeq: p.lastSeq,
       crystals: p.crystals,
       invuln: p.invuln,
@@ -369,6 +374,7 @@ function wrap(room: Room): Net {
       else setTimeout(() => room.send("input", { seq, input }), delay);
     },
     restart: () => room.send("restart"),
+    pause: (on) => room.send("pause", on),
     takeSnapshots: () => {
       const now = performance.now();
       const ready: Snapshot[] = [];

@@ -23,6 +23,7 @@ import {
   initPhysics,
   isHeroId,
   levelById,
+  NO_INPUT,
   PhysicsWorld,
   SIM_DT,
   spiritTarget,
@@ -39,6 +40,7 @@ import { bindKeyboard, bindMouse, readInput, setAim } from "./input.ts";
 import { buildCheckpoints, buildLevel, makeMaterial } from "./level-view.ts";
 import { inviteLink, runLobby } from "./lobby.ts";
 import { currentLevelId } from "./net.ts";
+import { PauseMenu } from "./pause-menu.ts";
 import { renderHeroPortraits } from "./portraits.ts";
 import { PropView } from "./prop-view.ts";
 import { Decor } from "./render/decor.ts";
@@ -435,6 +437,12 @@ async function start() {
   const session: Session = net
     ? new NetSession(world, net, level.arena ?? null)
     : new SoloSession(world, level, soloHero(choice.kind === "solo" ? choice.hero : "rubfir"));
+  let lastFinished: number | null = null;
+  const pause = new PauseMenu(
+    net !== null,
+    (open) => session.setPaused(open),
+    () => lastFinished === null,
+  );
   if (net) showInvite(net.roomId);
   else $("status").textContent = tr.solo;
   canvas.focus();
@@ -477,10 +485,12 @@ async function start() {
     const dt = Math.min(engine.getDeltaTime() / 1000, 0.25);
     acc += dt;
     while (acc >= SIM_DT) {
-      session.tick(readInput());
+      // Online the game goes on while we are in the menu: the hero just stands still.
+      session.tick(pause.open ? NO_INPUT : readInput());
       acc -= SIM_DT;
     }
     const f = session.frame(acc / SIM_DT, dt);
+    lastFinished = f.finished;
     const { x, y, z } = f.me.pos;
     if (!f.myHero) return; // waiting for the first snapshot
     sound.frame(f, dt);
@@ -550,7 +560,9 @@ async function start() {
       }
       v.update(o.look);
       v.setVisibility(v.visibility * (o.connected ? 1 : 0.4));
-      v.setName(o.connected ? o.name : `${o.name} ${tr.disconnected}`);
+      v.setName(
+        !o.connected ? `${o.name} ${tr.disconnected}` : o.paused ? `${o.name} ${tr.pause.mark}` : o.name,
+      );
       v.placeLabel(canvas);
     }
     for (const [id, v] of remoteViews) {

@@ -65,7 +65,8 @@
         color: #fff;
         font-size: 14px;
         text-align: right;
-        z-index: 5;
+        /* Above the pause menu, which opens these settings. */
+        z-index: 1600;
       }
       #audio-toggle {
         font: inherit;
@@ -125,7 +126,8 @@
       #boss .thin .fill {
         background: #e8d9a0;
       }
-      #done {
+      #done,
+      #pause {
         position: fixed;
         inset: 0;
         display: grid;
@@ -135,21 +137,42 @@
         color: #f4ecdc;
         text-align: center;
       }
-      #done[hidden] {
+      #done[hidden],
+      #pause[hidden] {
         display: none;
       }
-      #done .card {
+      #done .card,
+      #pause .card {
         background: rgba(40, 34, 28, 0.92);
         padding: 24px 36px;
         border-radius: 14px;
         font-size: 17px;
         line-height: 1.7;
       }
-      #done h2 {
+      #done h2,
+      #pause h2 {
         margin: 0 0 8px;
         font-size: 28px;
       }
-      #done button {
+      #pause .note {
+        font-size: 14px;
+        opacity: 0.8;
+      }
+      #pause table {
+        margin: 8px auto 0;
+        border-collapse: collapse;
+        font-size: 15px;
+        line-height: 1.5;
+        text-align: left;
+      }
+      #pause td:first-child {
+        padding-right: 14px;
+        color: #7fd6d0;
+        white-space: nowrap;
+        text-align: right;
+      }
+      #done button,
+      #pause button {
         margin: 12px 6px 0;
         font: inherit;
         padding: 6px 16px;
@@ -393,6 +416,16 @@
         <div id="done-crystals"></div>
         <button id="done-again" type="button"></button>
         <button id="done-lobby" type="button"></button>
+      </div>
+    </div>
+    <div id="pause" hidden>
+      <div class="card">
+        <h2 id="pause-title">Пауза</h2>
+        <div class="note" id="pause-note"></div>
+        <table id="pause-keys"></table>
+        <button id="pause-resume" type="button"></button>
+        <button id="pause-settings" type="button"></button>
+        <button id="pause-lobby" type="button"></button>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

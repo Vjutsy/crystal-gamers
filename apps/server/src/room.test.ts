@@ -89,6 +89,22 @@ describe("game server", () => {
     await host.leave();
   });
 
+  it("marks a player as paused for the others, while the room keeps playing (SPEC-0008)", async () => {
+    const host = await new Client(URL).create(GAME_ROOM, { name: "Host" });
+    const guest = await new Client(URL).joinById(host.roomId, { name: "Guest" });
+    await waitFor(() => players(guest)?.size === 2);
+    guest.send("pause", true);
+    await waitFor(() => players(host)?.get(guest.sessionId)?.paused === true);
+    const tick = host.state.tick;
+    await waitFor(() => host.state.tick > tick + 10);
+    guest.send("pause", "yes please");
+    await new Promise((r) => setTimeout(r, 150));
+    expect(players(host).get(guest.sessionId).paused).toBe(true);
+    guest.send("pause", false);
+    await waitFor(() => players(host)?.get(guest.sessionId)?.paused === false);
+    for (const r of [host, guest]) await r.leave();
+  });
+
   it("applies numbered inputs, moves the hero and reports lastSeq", async () => {
     const room = await new Client(URL).create(GAME_ROOM, { name: "Runner" });
     await waitFor(() => me(room) !== undefined);
