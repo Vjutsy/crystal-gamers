@@ -35,6 +35,7 @@ const spikesAt = (x: number, z: number): LevelObject => ({
 function downHero(world: PhysicsWorld, game: GameState, id: string, x: number) {
   const hero = game.heroes[id];
   if (!hero) throw new Error("no hero");
+  hero.guard = 999; // no guard: the spikes down it at once
   for (let i = 0; i < 120 && hero.downed === 0; i++) stepGame(world, game, { [id]: move(0, 1) }, SIM_DT);
   expect(hero.downed).toBeGreaterThan(0);
   expect(Math.abs(hero.mover.pos.x - x)).toBeLessThan(1.5);
@@ -94,6 +95,7 @@ describe("reviving", () => {
     // Both touch the checkpoint first, then both walk into the spikes until both are down.
     play(world, game, (t): Inputs => (t < 30 ? { a: move(0, -1), b: move(0, -1) } : {}), 60);
     expect(game.checkpoint.z).toBeCloseTo(-3, 3);
+    for (const h of Object.values(game.heroes)) h.guard = 999; // no guards: the spikes down them
     for (let i = 0; i < 200; i++) {
       const a = game.heroes.a;
       const b = game.heroes.b;

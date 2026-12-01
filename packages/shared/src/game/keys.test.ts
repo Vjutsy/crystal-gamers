@@ -90,14 +90,14 @@ describe("totem", () => {
   it("its bolts hurt a hero standing in line", () => {
     const { world, game } = setup(["erl"], [totem]);
     const events = play(world, game, () => ({ a: up }), 240);
-    expect(events.some((e) => e.type === "downed" || e.type === "hit")).toBe(true);
+    expect(events.some((e) => e.type === "downed" || e.type === "hit" || e.type === "guard")).toBe(true);
   });
 
   it("Nevetes facing it turns the bolts back and they destroy it", () => {
     const { world, game } = setup(["nevetes"], [totem]);
     const events = play(world, game, () => ({ a: up }), 300);
     expect(events.some((e) => e.type === "reflect")).toBe(true);
-    expect(events.some((e) => e.type === "downed" || e.type === "hit")).toBe(false);
+    expect(events.some((e) => e.type === "downed" || e.type === "hit" || e.type === "guard")).toBe(false);
     expect(game.props[0]?.broken).toBe(true);
   });
 

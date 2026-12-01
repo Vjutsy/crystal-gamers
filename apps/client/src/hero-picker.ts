@@ -18,7 +18,25 @@ function dots(hero: HeroId, stat: HeroStat): number {
   return hi === lo ? 3 : 1 + Math.round(((v - lo) / (hi - lo)) * 4);
 }
 
-/** Grey silhouette in the hero's proportions (greybox until Phase 6 art). */
+/** Pictures of the real hero models (see portraits.ts), once they are rendered. */
+let portraits = new Map<HeroId, string>();
+
+export function setHeroPortraits(p: Map<HeroId, string>) {
+  portraits = p;
+}
+
+/** The hero's portrait; a plain shape in its proportions if there is none. */
+function picture(hero: HeroId): Element {
+  const src = portraits.get(hero);
+  if (!src) return silhouette(hero);
+  const img = document.createElement("img");
+  img.className = "silhouette";
+  img.src = src;
+  img.alt = heroes[hero].name;
+  return img;
+}
+
+/** Plain coloured shape in the hero's proportions (fallback when portraits failed). */
 function silhouette(hero: HeroId): SVGSVGElement {
   const def = heroes[hero];
   const r = def.lookRadius ?? def.capsule.radius;
@@ -91,7 +109,7 @@ export function pickHero(container: HTMLElement, taken: Taken[], message = ""): 
       }
       const trick = document.createElement("em");
       trick.textContent = tr.picker.tricks[heroes[id].trick];
-      card.append(silhouette(id), name, trick, stats);
+      card.append(picture(id), name, trick, stats);
       const by = takenBy.get(id);
       if (by !== undefined) {
         card.disabled = true;

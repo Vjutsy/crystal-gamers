@@ -35,6 +35,8 @@ export interface Frame {
   me: HeroLook;
   myName: string | null;
   crystals: number;
+  /** Seconds until our guard is back (0 = up). */
+  guard: number;
   taken(id: number): boolean;
   scattered: { id: number; pos: Vec3; fading: boolean }[];
   checkpoint: Vec3;
@@ -140,6 +142,7 @@ export class SoloSession implements Session {
       })),
       myName: null,
       crystals: h.crystals,
+      guard: h.guard,
       taken: (id) => g.crystals.find((c) => c.id === id)?.taken ?? false,
       scattered: g.scattered.map((c) => ({ id: c.id, pos: c.pos, fading: c.age > tuning.scatter.life - 1 })),
       checkpoint: g.checkpoint,
@@ -383,6 +386,7 @@ export class NetSession implements Session {
       },
       myName: me?.name ?? null,
       crystals: me?.crystals ?? 0,
+      guard: me?.guard ?? 0,
       taken: (id) => s?.taken[id] ?? false,
       scattered: (s?.scattered ?? []).map((c) => ({ ...c, fading: false })),
       checkpoint: s?.checkpoint ?? { x: 0, y: 0, z: 0 },

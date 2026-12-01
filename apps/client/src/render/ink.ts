@@ -10,8 +10,8 @@ import type { LevelLook } from "@cg/shared";
  * One full-screen pass (SPEC-0006) that turns the render into a painted page:
  * - sky: a soft gradient with faint washes where nothing was drawn;
  * - haze: far things (the sea, the cliff feet) fade into the morning air;
- * - ink: a dark, slightly wobbly line wherever depth jumps (object outlines);
- * - paper: grain, fibres and a warm vignette over everything.
+ * - ink: a dark, steady line wherever depth jumps (object outlines);
+ * - a warm vignette.
  */
 Effect.ShadersStore.inkPageFragmentShader = `
 precision highp float;
@@ -20,7 +20,6 @@ uniform sampler2D textureSampler;
 uniform sampler2D depthSampler;
 uniform vec2 texel;
 uniform float depthRange;
-uniform float time;
 uniform vec3 skyTop;
 uniform vec3 skyBottom;
 uniform vec3 hazeColor;
@@ -47,10 +46,9 @@ void main(void) {
     col = mix(skyBottom, skyTop, smoothstep(0.0, 1.0, vUV.y));
     col = mix(col, col * 1.06 + 0.02, wash - 0.35);
   } else {
-    // Ink: compare depth with neighbours a wobbly distance away; the wobble "boils" a few
-    // times a second like a hand-drawn line.
-    float boil = floor(time * 6.0);
-    float w = inkWidth * (0.75 + 0.6 * vnoise(vUV * 90.0 + boil * 3.17));
+    // Ink: a steady line wherever depth jumps. (It used to wobble and "boil"; in motion that
+    // read as constant shimmer, so the line stays still now.)
+    float w = inkWidth;
     float here = d * depthRange;
     float edge = 0.0;
     edge = max(edge, abs(depthAt(vUV + vec2(texel.x * w, 0.0)) * depthRange - here));
@@ -60,19 +58,15 @@ void main(void) {
     float ink = smoothstep(0.35, 0.9, edge);
     // Haze: far depth fades into the air.
     float far = smoothstep(haze.x, haze.y, here);
-    col = mix(col, hazeColor, far * 0.85);
+    col = mix(col, hazeColor, far * 0.6);
     col = mix(col, inkColor, ink * (1.0 - far * 0.8) * 0.85);
   }
 
-  // Paper: fibres, grain and a warm vignette.
-  vec2 px = vUV / texel;
-  float fibres = vnoise(px * vec2(0.03, 0.11)) * 0.6 + vnoise(px * 0.21) * 0.4;
-  float grain = hash(floor(px)) - 0.5;
-  col *= 0.95 + 0.07 * fibres;
-  col += grain * 0.035;
+  // A warm vignette. (Paper grain and fibres were fixed to the screen while the world slid
+  // under them: that crawled in motion and tired the eyes, so they are gone.)
   vec2 v = vUV - 0.5;
   float vig = smoothstep(0.85, 0.25, length(v * vec2(1.1, 1.3)));
-  col *= mix(vec3(0.78, 0.7, 0.62), vec3(1.0), vig);
+  col *= mix(vec3(0.8, 0.73, 0.66), vec3(1.0), vig);
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -80,7 +74,6 @@ void main(void) {
 export class InkPage {
   readonly post: PostProcess;
   private look: LevelLook;
-  private t = 0;
 
   constructor(scene: Scene, camera: Camera, look: LevelLook) {
     this.look = look;
@@ -88,7 +81,7 @@ export class InkPage {
     this.post = new PostProcess(
       "inkPage",
       "inkPage",
-      ["texel", "depthRange", "time", "skyTop", "skyBottom", "hazeColor", "haze", "inkColor", "inkWidth"],
+      ["texel", "depthRange", "skyTop", "skyBottom", "hazeColor", "haze", "inkColor", "inkWidth"],
       ["depthSampler"],
       1,
       camera,
@@ -99,7 +92,6 @@ export class InkPage {
       e.setTexture("depthSampler", depth.getDepthMap());
       e.setFloat2("texel", 1 / this.post.width, 1 / this.post.height);
       e.setFloat("depthRange", camera.maxZ - camera.minZ);
-      e.setFloat("time", this.t);
       e.setColor3("skyTop", hex(l.skyTop));
       e.setColor3("skyBottom", hex(l.skyBottom));
       e.setColor3("hazeColor", hex(l.haze.color));
@@ -107,8 +99,5 @@ export class InkPage {
       e.setColor3("inkColor", hex("#2b211b"));
       e.setFloat("inkWidth", 1.4);
     };
-    scene.onBeforeRenderObservable.add(() => {
-      this.t += scene.getEngine().getDeltaTime() / 1000;
-    });
   }
 }
