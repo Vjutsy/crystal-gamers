@@ -14,6 +14,8 @@ export const PlayerState = schema(
     /** HeroId: rubfir | nevetes | erl | emi (SPEC-0003). */
     hero: t.string(),
     connected: t.boolean(),
+    /** In the pause menu (SPEC-0008): the game goes on, the others see a pause mark. */
+    paused: t.boolean(),
     /** Last input seq the server has applied for this player. */
     lastSeq: t.uint32(),
     x: t.float64(),

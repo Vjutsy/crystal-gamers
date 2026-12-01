@@ -102,6 +102,11 @@ export class GameRoom extends Room<{ state: GameState }> {
       seat.queue.push(m);
       if (seat.queue.length > MAX_QUEUED_INPUTS) seat.queue.shift();
     });
+    // Pause menu (SPEC-0008): online the game goes on; the others just see a pause mark.
+    this.onMessage("pause", (client, msg: unknown) => {
+      const p = this.state.players.get(client.sessionId);
+      if (p && typeof msg === "boolean") p.paused = msg;
+    });
     // "Play again" after the level is finished: a fresh level, same players and heroes.
     this.onMessage("restart", () => {
       if (this.game.finished === null) return;
@@ -136,6 +141,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     p.slot = slot;
     p.hero = hero.hero;
     p.connected = true;
+    p.paused = false;
     this.state.players.set(client.sessionId, p);
     this.writeHero(client.sessionId);
     this.publishTaken();
@@ -160,7 +166,10 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   override onReconnect(client: Client) {
     const p = this.state.players.get(client.sessionId);
-    if (p) p.connected = true;
+    if (p) {
+      p.connected = true;
+      p.paused = false;
+    }
   }
 
   override onLeave(client: Client) {

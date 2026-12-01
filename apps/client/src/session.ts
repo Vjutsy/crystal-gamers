@@ -47,7 +47,15 @@ export interface Frame {
   finished: number | null;
   /** Restarts of the level so far (online: a change means the server started it over). */
   round: number;
-  others: { id: string; name: string; hero: HeroId; connected: boolean; look: HeroLook }[];
+  others: {
+    id: string;
+    name: string;
+    hero: HeroId;
+    connected: boolean;
+    /** In the pause menu (SPEC-0008). */
+    paused: boolean;
+    look: HeroLook;
+  }[];
   /** Dummies and crates (level order): broken ones are hidden, hit ones flash. */
   props: { broken: boolean; flash: number; on: boolean; count: number }[];
   /** Spirits (SPEC-0007). */
@@ -71,6 +79,11 @@ export interface Session {
   frame(alpha: number, dt: number): Frame;
   /** "Play again" once the level is finished. */
   restart(): void;
+  /**
+   * Pause menu (SPEC-0008). Solo: the game stops. Online: it goes on (the others are still
+   * playing); they just see that we are away.
+   */
+  setPaused(on: boolean): void;
 }
 
 function lerp(a: Vec3, b: Vec3, k: number): Vec3 {
@@ -92,6 +105,12 @@ export class SoloSession implements Session {
     this.prev = this.hero().mover;
   }
 
+  private paused = false;
+
+  setPaused(on: boolean) {
+    this.paused = on;
+  }
+
   restart() {
     // Simplest clean start: the page again, same level and hero (?hero / remembered pick).
     location.reload();
@@ -102,6 +121,7 @@ export class SoloSession implements Session {
   }
 
   tick(input: InputFrame) {
+    if (this.paused) return;
     this.prev = this.hero().mover;
     stepGame(this.world, this.game, { [SoloSession.ME]: input }, SIM_DT);
   }
@@ -195,6 +215,10 @@ export class NetSession implements Session {
 
   restart() {
     this.net.restart();
+  }
+
+  setPaused(on: boolean) {
+    this.net.pause(on);
   }
 
   private bodyFor(hero: HeroId): number {
@@ -363,6 +387,7 @@ export class NetSession implements Session {
           name: p.name,
           hero: p.hero,
           connected: p.connected,
+          paused: p.paused,
           look: {
             ...p.mover,
             pos: at,
