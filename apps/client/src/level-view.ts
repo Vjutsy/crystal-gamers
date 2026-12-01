@@ -4,8 +4,6 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Quaternion, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
-import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
-import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import type { Scene } from "@babylonjs/core/scene";
 import {
   type Booster,
@@ -17,6 +15,7 @@ import {
   type Spring,
   tuning,
 } from "@cg/shared";
+import { Kit } from "./models/kit.ts";
 
 /**
  * Metres one copy of a surface texture covers (ADR-0004). Textures are watercolour swatches made
@@ -134,59 +133,68 @@ export function buildLevel(scene: Scene, level: Level, shadows: ShadowGenerator)
 }
 
 function buildSpring(scene: Scene, s: Spring, i: number, shadows: ShadowGenerator) {
+  // A squat carved-wood drum bound with rope, a coiled-rope top and a turquoise rune that
+  // says "jump here" (SPEC-0006 step 4).
   const r = tuning.objects.springRadius;
-  const base = CreateCylinder(`spring${i}`, { diameter: r * 2, height: 0.25, tessellation: 20 }, scene);
-  base.material = cachedMat(scene, "spring-base", "#e8323c");
-  const top = CreateCylinder(`springTop${i}`, { diameter: r * 1.7, height: 0.1, tessellation: 20 }, scene);
-  top.material = cachedMat(scene, "spring-top", "#ffe14d");
-  top.parent = base;
-  top.position.y = 0.17;
-  base.position.set(s.pos.x, s.pos.y + 0.125, s.pos.z);
+  const k = new Kit(scene, `spring${i}`);
+  const root = k.node("root", null, s.pos.x, s.pos.y, s.pos.z);
   // Diagonal springs lean towards where they throw.
   if (s.push) {
-    base.rotation.z = -Math.atan2(s.push.x, s.power) * 0.6;
-    base.rotation.x = Math.atan2(s.push.z, s.power) * 0.6;
+    root.rotation.z = -Math.atan2(s.push.x, s.power) * 0.6;
+    root.rotation.x = Math.atan2(s.push.z, s.power) * 0.6;
   }
-  shadows.addShadowCaster(base);
+  const wood = k.textured("wood", "#c9ad8a", 0.5);
+  k.add(k.cyl(r * 0.92, r, 0.26, 8), wood, root, 0, 0.13, 0);
+  k.add(k.cyl(r * 1.0, r * 1.0, 0.05, 8), k.paint("#b59a6a"), root, 0, 0.08, 0);
+  k.add(k.cyl(r * 0.8, r * 0.85, 0.08, 8), k.paint("#d9c08f"), root, 0, 0.3, 0);
+  k.add(k.cyl(r * 0.35, r * 0.35, 0.02, 3), k.paint("#5fe3d3", "#2fb8a8"), root, 0, 0.345, 0);
+  for (const m of k.meshes) {
+    m.receiveShadows = true;
+    shadows.addShadowCaster(m);
+  }
 }
 
 function buildBooster(scene: Scene, b: Booster, i: number) {
-  const pad = CreateBox(`booster${i}`, { width: b.width, height: 0.04, depth: b.length }, scene);
-  pad.material = cachedMat(scene, "booster", "#19c3ff");
-  pad.position.set(b.pos.x, b.pos.y + 0.02, b.pos.z);
-  pad.rotation.y = (b.yaw * Math.PI) / 180;
-  pad.receiveShadows = true;
-  // Two chevrons pointing forward.
-  for (const k of [-0.3, 0.3]) {
+  // A flat carved stone with turquoise chevron runes pointing the way it throws you.
+  const k = new Kit(scene, `booster${i}`);
+  const root = k.node("root", null, b.pos.x, b.pos.y, b.pos.z);
+  root.rotation.y = (b.yaw * Math.PI) / 180;
+  k.add(k.box(b.width, 0.06, b.length), k.textured("block", "#b9b0a2", 0.5), root, 0, 0.03, 0);
+  const rune = k.paint("#5fe3d3", "#2fb8a8");
+  for (const z of [-0.3, 0.3]) {
     for (const side of [-1, 1]) {
-      const bar = CreateBox(`chev${i}`, { width: b.width * 0.42, height: 0.03, depth: 0.16 }, scene);
-      bar.material = cachedMat(scene, "chevron", "#ffffff");
-      bar.parent = pad;
-      bar.position.set(side * b.width * 0.15, 0.03, k * b.length);
+      const bar = k.add(
+        k.box(b.width * 0.4, 0.03, 0.14),
+        rune,
+        root,
+        side * b.width * 0.14,
+        0.075,
+        z * b.length,
+      );
       bar.rotation.y = side * (Math.PI / 4);
     }
   }
+  for (const m of k.meshes) m.receiveShadows = true;
 }
 
 function buildSpikes(scene: Scene, s: Spikes, i: number, shadows: ShadowGenerator) {
-  const plate = CreateBox(`spikes${i}`, { width: s.width, height: 0.08, depth: s.length }, scene);
-  plate.material = cachedMat(scene, "spike-plate", "#5b5f6b");
-  plate.position.set(s.pos.x, s.pos.y + 0.04, s.pos.z);
-  plate.rotation.y = (s.yaw * Math.PI) / 180;
-  plate.receiveShadows = true;
+  // A dark, scorched plank studded with rusty iron spikes: danger at a glance.
+  const k = new Kit(scene, `spikes${i}`);
+  const root = k.node("root", null, s.pos.x, s.pos.y, s.pos.z);
+  root.rotation.y = (s.yaw * Math.PI) / 180;
+  k.add(k.box(s.width, 0.08, s.length), k.textured("wood", "#5a4a42", 0.5), root, 0, 0.04, 0);
+  const iron = k.paint("#6d625c");
+  const rust = k.paint("#8a3e2c");
   const step = 0.5;
   for (let a = -s.width / 2 + step / 2; a < s.width / 2; a += step) {
-    for (let b = -s.length / 2 + step / 2; b < s.length / 2; b += step) {
-      const cone = CreateCylinder(
-        `spike${i}`,
-        { diameterTop: 0, diameterBottom: 0.28, height: 0.4, tessellation: 4 },
-        scene,
-      );
-      cone.material = cachedMat(scene, "spike", "#d9dde6");
-      cone.parent = plate;
-      cone.position.set(a, 0.24, b);
-      shadows.addShadowCaster(cone);
+    for (let c = -s.length / 2 + step / 2; c < s.length / 2; c += step) {
+      k.add(k.cyl(0, 0.13, 0.42, 4), iron, root, a, 0.29, c);
+      k.add(k.cyl(0.1, 0.14, 0.06, 4), rust, root, a, 0.11, c);
     }
+  }
+  for (const m of k.meshes) {
+    m.receiveShadows = true;
+    shadows.addShadowCaster(m);
   }
 }
 
@@ -196,38 +204,51 @@ export interface CheckpointView {
   setActive(active: boolean): void;
 }
 
-/** Checkpoint posts: blue until touched, then the ball lights up yellow. */
+/**
+ * Checkpoints are lanterns on a post (SPEC-0006 step 4): cold, dim glass until touched, then a
+ * warm flame (the palette's second accent, fire) that breathes gently.
+ */
 export function buildCheckpoints(scene: Scene, level: Level, shadows: ShadowGenerator): CheckpointView[] {
-  const idle = cachedMat(scene, "cp-idle", "#4a7dff");
-  const lit = cachedMat(scene, "cp-lit", "#ffd23f");
-  lit.emissiveColor = Color3.FromHexString("#806000");
   const views: CheckpointView[] = [];
   for (const [i, o] of (level.objects ?? []).entries()) {
     if (o.kind !== "checkpoint") continue;
-    const pole = CreateCylinder(`cpPole${i}`, { diameter: 0.12, height: 1.6, tessellation: 8 }, scene);
-    pole.material = cachedMat(scene, "cp-pole", "#e8e8f0");
-    pole.position.set(o.pos.x, o.pos.y + 0.8, o.pos.z);
-    shadows.addShadowCaster(pole);
-    const ball = CreateSphere(`cpBall${i}`, { diameter: 0.45, segments: 10 }, scene);
-    ball.material = idle;
-    ball.parent = pole;
-    ball.position.y = 0.9;
+    const k = new Kit(scene, `cp${i}`);
+    const root = k.node("root", null, o.pos.x, o.pos.y, o.pos.z);
+    const wood = k.textured("wood", "#b9a184", 0.5);
+    const iron = k.paint("#3b3532");
+    k.add(k.cyl(0.09, 0.12, 1.9, 6), wood, root, 0, 0.95, 0);
+    k.add(k.box(0.5, 0.08, 0.08), wood, root, 0.2, 1.85, 0);
+    const lamp = k.node("lamp", root, 0.42, 1.55, 0);
+    k.add(k.box(0.3, 0.05, 0.3), iron, lamp, 0, -0.2, 0);
+    k.add(k.cyl(0.02, 0.18, 0.12, 4), iron, lamp, 0, 0.22, 0);
+    for (const [bx, bz] of [
+      [-0.13, -0.13],
+      [0.13, -0.13],
+      [0.13, 0.13],
+      [-0.13, 0.13],
+    ] as const)
+      k.add(k.box(0.03, 0.38, 0.03), iron, lamp, bx, 0, bz);
+    const glass = k.paint("#7f9aa3").clone(`cp${i}-glass`);
+    glass.alpha = 0.55;
+    k.add(k.box(0.22, 0.32, 0.22), glass, lamp, 0, 0, 0);
+    const flame = k.add(k.blob(0.07, 0.12, 0.07), k.paint("#000000", "#ff8c32"), lamp, 0, -0.04, 0);
+    flame.setEnabled(false);
+    for (const m of k.meshes) {
+      m.receiveShadows = true;
+      if (m.material !== glass) shadows.addShadowCaster(m);
+    }
     views.push({
       respawn: { x: o.pos.x, z: o.pos.z },
       setActive: (active) => {
-        ball.material = active ? lit : idle;
+        flame.setEnabled(active);
+        glass.emissiveColor.set(active ? 0.55 : 0, active ? 0.33 : 0, active ? 0.12 : 0);
+        if (active) {
+          const t = performance.now() / 1000 + i;
+          const s = 1 + Math.sin(t * 3.1) * 0.08 + Math.sin(t * 5.3) * 0.04;
+          flame.scaling.set(s, s * 1.1, s);
+        }
       },
     });
   }
   return views;
-}
-
-const matCache = new Map<string, StandardMaterial>();
-function cachedMat(scene: Scene, name: string, hex: string) {
-  let m = matCache.get(name);
-  if (!m) {
-    m = makeMaterial(scene, name, hex);
-    matCache.set(name, m);
-  }
-  return m;
 }
