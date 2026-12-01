@@ -131,14 +131,13 @@ describe("runner", () => {
     expect(first(game).alive).toBe(false);
   });
 
-  it("comes back to its spot later, if nobody stands there", () => {
+  it("stays down once beaten (playtest: they came back before you could leave)", () => {
     const { world, game } = setup(["rubfir"], [runner(0, 2)]);
     play(world, game, (i) => ({ a: { aimX: 0, aimZ: 1, attack: i < 20 } }), 20);
     expect(first(game).alive).toBe(false);
-    // Hero walks away (down the screen) and waits.
-    play(world, game, (i) => ({ a: { moveZ: i < 120 ? -1 : 0 } }), Math.ceil(R.respawnTime / SIM_DT) + 60);
-    expect(first(game).alive).toBe(true);
-    expect(first(game).pos.z).toBeCloseTo(2, 1);
+    // Hero walks away (down the screen) and waits a long time.
+    play(world, game, (i) => ({ a: { moveZ: i < 120 ? -1 : 0 } }), Math.ceil(60 / SIM_DT));
+    expect(first(game).alive).toBe(false);
   });
 
   it("is deterministic", () => {

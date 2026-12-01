@@ -96,7 +96,8 @@ export function createProps(level: Level): PropState[] {
     ...(p.id ? { id: p.id } : {}),
     ...(p.opens ? { opens: p.opens } : {}),
     ...(p.range ? { range: p.range } : {}),
-    hp: p.kind === "crate" ? CRATE_HP : Number.POSITIVE_INFINITY,
+    hp:
+      p.kind === "crate" ? CRATE_HP : p.kind === "cracked" ? tuning.keys.crackedHp : Number.POSITIVE_INFINITY,
     broken: false,
     on: false,
     flash: 0,
@@ -148,8 +149,9 @@ function activate(world: PhysicsWorld, props: PropState[], index: number, by: st
 }
 
 /**
- * A weapon blow lands on a prop. Dummies flinch, crates lose hp, cracked walls only give way
- * to heavy blows (Rubfir); gates, plates, levers and totems ignore blows.
+ * A weapon blow lands on a prop. Dummies flinch, crates lose hp; a cracked wall falls to one
+ * heavy blow (Rubfir) or wears down under many lighter ones; gates, plates, levers and totems
+ * ignore blows.
  */
 export function damageProp(
   world: PhysicsWorld,
@@ -166,8 +168,9 @@ export function damageProp(
   if (p.kind === "crate") {
     p.hp -= power;
     if (p.hp <= 0) events.push(...breakProp(world, props, index, by));
-  } else if (p.kind === "cracked" && power >= tuning.keys.crackedPower) {
-    events.push(...breakProp(world, props, index, by));
+  } else if (p.kind === "cracked") {
+    p.hp = power >= tuning.keys.crackedPower ? 0 : p.hp - power;
+    if (p.hp <= 0) events.push(...breakProp(world, props, index, by));
   }
   return events;
 }

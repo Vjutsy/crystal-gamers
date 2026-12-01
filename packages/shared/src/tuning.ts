@@ -86,6 +86,8 @@ export const tuning = {
   keys: {
     /** Damage a blow needs to break a cracked wall (Rubfir hits for 3, everyone else less) */
     crackedPower: 3,
+    /** Toughness of a cracked wall against lighter blows: anyone gets through in the end (solo) */
+    crackedHp: 9,
     /** s between totem shots */
     totemPeriod: 1.4,
     /** m/s of a bolt, and how long it flies, s */
@@ -205,6 +207,8 @@ export const tuning = {
       stepUp: 0.3,
       /** s before a runner placed in the level comes back (if no hero is near its spot) */
       respawnTime: 15,
+      /** Beaten runners placed in the level come back (playtest: off, they came back too soon) */
+      respawns: false,
       /** m/s upward bounce of a hero that lands on a runner */
       stompBounce: 11,
     },
