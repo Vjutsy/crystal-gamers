@@ -36,6 +36,7 @@ import { inviteLink, runLobby } from "./lobby.ts";
 import { currentLevelId } from "./net.ts";
 import { renderHeroPortraits } from "./portraits.ts";
 import { PropView } from "./prop-view.ts";
+import { Decor } from "./render/decor.ts";
 import { InkPage } from "./render/ink.ts";
 import { buildSea, DAYLIGHT } from "./render/look.ts";
 import { cliffShade, registerToon } from "./render/toon.ts";
@@ -120,6 +121,7 @@ cliffShade.hasSea = Boolean(look.sea);
 buildLevel(scene, level, shadows);
 if (look.sea) buildSea(scene, look.sea.y);
 const wayArrow = new WayArrow(scene, level);
+const decor = new Decor(scene, level, look.sea ? look.sea.y : null);
 const spiritViews = new SpiritViews(scene);
 /** Static facts about the level's props, joined with their live state for the spirit hint. */
 const levelProps = level.props ?? [];
@@ -422,6 +424,7 @@ async function start() {
     follow.set(x, feetY, z);
     Vector3.LerpToRef(camTarget, follow, 1 - 0.0001 ** dt, camTarget);
     camera.position.copyFrom(camTarget).addInPlace(camOffset);
+    decor.update(camTarget, dt);
     // The sun follows the camera, snapped to whole shadow-map texels in the light's own plane:
     // otherwise every shadow edge crawls by a fraction of a texel as the camera glides.
     const r = Math.round(Vector3.Dot(camTarget, sunRight) / SHADOW_TEXEL) * SHADOW_TEXEL;
