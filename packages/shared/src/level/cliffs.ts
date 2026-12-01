@@ -18,11 +18,11 @@ b.ground(-8, 8, -4, 24, 0, "sand")
   .node("start", { x: 0, y: 0, z: 0 }, "start")
   .crystalLine({ x: -4, y: 0, z: 6 }, { x: 4, y: 0, z: 6 }, 5)
   .crystalLine({ x: 0, y: 0, z: 12 }, { x: 0, y: 0, z: 20 }, 4)
-  // Rough rock stairs up to the first ledge (each step needs a little hop).
-  .stairsUp(-3, 3, 24, 0, 5, 0.4, 1.2)
+  // Rock stairs up to the first ledge: low enough steps that every hero just walks up.
+  .stairsUp(-3, 3, 24, 0, 10, 0.2, 0.6)
   .ground(-3, 3, 30, 42, 2)
   .node("ledge-a", { x: 0, y: 2, z: 36 })
-  .path("start", "ledge-a", [{ up: 0.4, across: 0 }]);
+  .path("start", "ledge-a");
 
 // --- 2. Cliff path: a gap over the sea, then a wide ledge with the first runners ---------
 b.ground(-3, 3, 44.5, 56, 3)

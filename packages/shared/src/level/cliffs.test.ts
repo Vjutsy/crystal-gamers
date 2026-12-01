@@ -5,6 +5,7 @@ import { HERO_IDS, heroTuning, standHeight } from "../heroes.ts";
 import { NO_INPUT } from "../input.ts";
 import { initPhysics, PhysicsWorld } from "../physics/world.ts";
 import { cliffsLevel } from "./cliffs.ts";
+import { rotateY, SCREEN_YAW_DEG } from "./orient.ts";
 import { jumpFailures, validateLevel } from "./validate.ts";
 
 describe("Cliffs over the sea", () => {
@@ -40,6 +41,21 @@ describe("Cliffs over the sea, in motion", () => {
   });
 
   for (const hero of HERO_IDS) {
+    it(`${hero} walks up the beach stairs without jumping`, () => {
+      const world = new PhysicsWorld(cliffsLevel);
+      const game = createGame(world, cliffsLevel, ["a"], [hero]);
+      const h = game.heroes.a;
+      if (!h) throw new Error("setup");
+      // Up the screen (W) for 6 s, no jump (the beach is long, Nevetes is slow).
+      const up = rotateY({ x: 0, y: 0, z: 1 }, SCREEN_YAW_DEG);
+      let top = 0;
+      for (let i = 0; i < 360; i++) {
+        stepGame(world, game, { a: { ...NO_INPUT, moveX: up.x, moveZ: up.z } }, SIM_DT);
+        top = Math.max(top, h.mover.pos.y - standHeight(heroTuning(hero)));
+      }
+      expect(top).toBeGreaterThan(1.9);
+    });
+
     it(`the spring by the broken bridge throws ${hero} up onto the ledge`, () => {
       const world = new PhysicsWorld(cliffsLevel);
       const game = createGame(world, cliffsLevel, ["a"], [hero]);

@@ -18,6 +18,13 @@ import type {
 export const CLIFF_FOOT = -8;
 
 /**
+ * Highest stair step every hero walks up without jumping. The physics capsule climbs a step by
+ * riding its round bottom over the edge, which works only for steps well under its radius;
+ * the thinnest heroes (0.36 m) stop at about 0.28 m, whatever the auto-step height says.
+ */
+export const STAIR_MAX_RISE = 0.25;
+
+/**
  * Level "bricks" (SPEC-0005): each call adds geometry and, where it matters, its piece of the
  * route map, so the map the validator checks stays in step with what is actually built.
  * Coordinates are screen-aligned (+Z = up the screen, +X = right), as for every level.
@@ -72,6 +79,11 @@ export class LevelBuilder {
 
   /** Stairs going up the screen: `n` steps of `rise` each, `run` deep, from z0 at height `from`. */
   stairsUp(x0: number, x1: number, z0: number, from: number, n: number, rise: number, run: number) {
+    if (rise > STAIR_MAX_RISE) {
+      throw new Error(
+        `stairs: a rise of ${rise} m is more than ${STAIR_MAX_RISE} m, not every hero walks it`,
+      );
+    }
     for (let i = 1; i <= n; i++) {
       this.ground(x0, x1, z0 + (i - 1) * run, z0 + i * run, from + i * rise, "step");
     }
