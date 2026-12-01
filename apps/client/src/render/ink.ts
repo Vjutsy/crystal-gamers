@@ -74,8 +74,13 @@ void main(void) {
 export class InkPage {
   readonly post: PostProcess;
   private look: LevelLook;
+  private on = true;
 
-  constructor(scene: Scene, camera: Camera, look: LevelLook) {
+  constructor(
+    private readonly scene: Scene,
+    private readonly camera: Camera,
+    look: LevelLook,
+  ) {
     this.look = look;
     const depth = scene.enableDepthRenderer(camera, false);
     this.post = new PostProcess(
@@ -99,5 +104,23 @@ export class InkPage {
       e.setColor3("inkColor", hex("#2b211b"));
       e.setFloat("inkWidth", 1.4);
     };
+  }
+
+  /**
+   * Quality (SPEC-0006 step 6): off on "low" — no depth pass and no full-screen pass; the sky
+   * becomes a flat clear colour (its lower tone) and the haze goes.
+   */
+  setEnabled(on: boolean) {
+    if (on === this.on) return;
+    this.on = on;
+    if (on) {
+      this.scene.enableDepthRenderer(this.camera, false);
+      this.camera.attachPostProcess(this.post);
+    } else {
+      this.camera.detachPostProcess(this.post);
+      this.scene.disableDepthRenderer(this.camera);
+      const c = Color3.FromHexString(this.look.skyBottom);
+      this.scene.clearColor.set(c.r, c.g, c.b, 1);
+    }
   }
 }

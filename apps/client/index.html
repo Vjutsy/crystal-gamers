@@ -48,6 +48,16 @@
         color: #fff;
         cursor: pointer;
       }
+      #fps {
+        position: fixed;
+        right: 12px;
+        top: 10px;
+        padding: 3px 8px;
+        border-radius: 6px;
+        background: rgba(0, 0, 0, 0.45);
+        color: #fff;
+        font: 12px ui-monospace, monospace;
+      }
       #audio-ui {
         position: fixed;
         right: 12px;
@@ -333,9 +343,16 @@
         <label>Звуки <input id="vol-sfx" type="range" min="0" max="100" /></label>
         <label>Музика <input id="vol-music" type="range" min="0" max="100" /></label>
         <label><input id="vol-mute" type="checkbox" /> Без звуку (M)</label>
+        <div style="margin-top: 6px">
+          Якість:
+          <label style="display: inline"><input type="radio" name="quality" value="high" /> висока</label>
+          <label style="display: inline"><input type="radio" name="quality" value="low" /> низька</label>
+        </div>
+        <div style="opacity: 0.75; font-size: 12px">F3 — лічильник FPS</div>
       </div>
-      <button id="audio-toggle" type="button" aria-label="Звук">♪</button>
+      <button id="audio-toggle" type="button" aria-label="Налаштування">⚙</button>
     </div>
+    <div id="fps" hidden></div>
     <div id="hud">
       <b>Crystal Gamers</b><br />
       <span id="status">…</span><br />

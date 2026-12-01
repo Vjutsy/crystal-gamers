@@ -4,6 +4,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Quaternion, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import {
   type Booster,
@@ -90,6 +91,7 @@ export function makeMaterial(scene: Scene, name: string, hex: string): StandardM
 export function buildLevel(scene: Scene, level: Level, shadows: ShadowGenerator) {
   const mats = new Map<string, StandardMaterial>();
   const textures = new Map<SolidStyle, Texture>();
+  const groups = new Map<string, Mesh[]>();
   level.solids.forEach((s, i) => {
     // Cliff shading only for ground: blocks that stand up from the cliff foot, whose sides are
     // drops. Walls standing on a floor keep plain sides (dark, they read as pits), and so do
@@ -121,14 +123,26 @@ export function buildLevel(scene: Scene, level: Level, shadows: ShadowGenerator)
       box.rotationQuaternion = new Quaternion(q.x, q.y, q.z, q.w);
     }
     box.material = mat;
-    box.receiveShadows = true;
-    if (s.style !== "grass") shadows.addShadowCaster(box);
-    box.freezeWorldMatrix();
+    const key2 = `${key}${s.style === "grass" ? "/flat" : ""}`;
+    const list = groups.get(key2) ?? [];
+    list.push(box);
+    groups.set(key2, list);
   });
+  // Performance (SPEC-0006 step 6): one mesh per material instead of one per block — a few
+  // dozen draw calls for the whole level instead of hundreds. The blocks never move.
+  for (const [key, boxes] of groups) {
+    const merged = boxes.length > 1 ? Mesh.MergeMeshes(boxes, true, true) : boxes[0];
+    if (!merged) continue;
+    merged.name = `level-${key}`;
+    merged.receiveShadows = true;
+    if (!key.endsWith("/flat")) shadows.addShadowCaster(merged);
+    merged.isPickable = false;
+    merged.freezeWorldMatrix();
+  }
   for (const [i, o] of (level.objects ?? []).entries()) {
     if (o.kind === "spring") buildSpring(scene, o, i, shadows);
     else if (o.kind === "booster") buildBooster(scene, o, i);
-    else if (o.kind === "spikes") buildSpikes(scene, o, i, shadows);
+    else if (o.kind === "spikes") buildSpikes(scene, o, i);
   }
 }
 
@@ -148,6 +162,7 @@ function buildSpring(scene: Scene, s: Spring, i: number, shadows: ShadowGenerato
   k.add(k.cyl(r * 1.0, r * 1.0, 0.05, 8), k.paint("#b59a6a"), root, 0, 0.08, 0);
   k.add(k.cyl(r * 0.8, r * 0.85, 0.08, 8), k.paint("#d9c08f"), root, 0, 0.3, 0);
   k.add(k.cyl(r * 0.35, r * 0.35, 0.02, 3), k.paint("#5fe3d3", "#2fb8a8"), root, 0, 0.345, 0);
+  k.mergeStatic(root);
   for (const m of k.meshes) {
     m.receiveShadows = true;
     shadows.addShadowCaster(m);
@@ -174,10 +189,11 @@ function buildBooster(scene: Scene, b: Booster, i: number) {
       bar.rotation.y = side * (Math.PI / 4);
     }
   }
+  k.mergeStatic(root);
   for (const m of k.meshes) m.receiveShadows = true;
 }
 
-function buildSpikes(scene: Scene, s: Spikes, i: number, shadows: ShadowGenerator) {
+function buildSpikes(scene: Scene, s: Spikes, i: number) {
   // A dark, scorched plank studded with rusty iron spikes: danger at a glance.
   const k = new Kit(scene, `spikes${i}`);
   const root = k.node("root", null, s.pos.x, s.pos.y, s.pos.z);
@@ -192,10 +208,9 @@ function buildSpikes(scene: Scene, s: Spikes, i: number, shadows: ShadowGenerato
       k.add(k.cyl(0.1, 0.14, 0.06, 4), rust, root, a, 0.11, c);
     }
   }
-  for (const m of k.meshes) {
-    m.receiveShadows = true;
-    shadows.addShadowCaster(m);
-  }
+  // Low and small: their shadows are a few pixels, not worth a shadow pass of their own.
+  k.mergeStatic(root);
+  for (const m of k.meshes) m.receiveShadows = true;
 }
 
 export interface CheckpointView {
@@ -230,8 +245,9 @@ export function buildCheckpoints(scene: Scene, level: Level, shadows: ShadowGene
       k.add(k.box(0.03, 0.38, 0.03), iron, lamp, bx, 0, bz);
     const glass = k.paint("#7f9aa3").clone(`cp${i}-glass`);
     glass.alpha = 0.55;
-    k.add(k.box(0.22, 0.32, 0.22), glass, lamp, 0, 0, 0);
+    const pane = k.add(k.box(0.22, 0.32, 0.22), glass, lamp, 0, 0, 0);
     const flame = k.add(k.blob(0.07, 0.12, 0.07), k.paint("#000000", "#ff8c32"), lamp, 0, -0.04, 0);
+    k.mergeStatic(root, [pane, flame]);
     flame.setEnabled(false);
     const flameSize = flame.scaling.clone();
     for (const m of k.meshes) {

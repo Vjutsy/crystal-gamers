@@ -1,6 +1,9 @@
 const dict = {
   uk: {
     solo: "Одиночна гра",
+    qualityLowered: "Якість знижено до «низької» для плавності (⚙ — змінити)",
+    fps: (fps: number, ms: number, draws: number, meshes: number) =>
+      `${fps.toFixed(0)} FPS · ${ms.toFixed(1)} мс · ${draws} викл. малювання · ${meshes} сіток`,
     online: (n: number, room: string, ping: number) => `Кімната ${room} · гравців: ${n} · пінг ${ping} мс`,
     crystals: (n: number, total: number) => `Кристали: ${n} / ${total}`,
     spirits: (brought: number, need: number, withYou: number) =>
@@ -54,6 +57,9 @@ const dict = {
   },
   en: {
     solo: "Solo play",
+    qualityLowered: "Quality lowered to “low” to keep it smooth (⚙ to change)",
+    fps: (fps: number, ms: number, draws: number, meshes: number) =>
+      `${fps.toFixed(0)} FPS · ${ms.toFixed(1)} ms · ${draws} draw calls · ${meshes} meshes`,
     online: (n: number, room: string, ping: number) => `Room ${room} · players: ${n} · ping ${ping} ms`,
     crystals: (n: number, total: number) => `Crystals: ${n} / ${total}`,
     spirits: (brought: number, need: number, withYou: number) =>

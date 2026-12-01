@@ -179,6 +179,11 @@ export class PropView {
       for (const side of [-1, 1])
         k.add(k.box(0.1, 0.08, 0.06), ember, root, side * 0.14, s.y * 0.8, s.x * 0.37);
     }
+    // Everything that never moves on its own: one mesh per material (fewer draw calls).
+    const own: (Mesh | TransformNode)[] = [...this.lights];
+    if (this.moving) own.push(this.moving);
+    if (this.glow) own.push(this.glow);
+    k.mergeStatic(root, own);
     for (const m of k.meshes) {
       m.receiveShadows = true;
       if (prop.kind !== "plate" && m !== this.glow && !this.lights.includes(m)) shadows.addShadowCaster(m);

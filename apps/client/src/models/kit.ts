@@ -4,7 +4,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import { CreateIcoSphere } from "@babylonjs/core/Meshes/Builders/icoSphereBuilder";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 
@@ -13,7 +13,7 @@ import type { Scene } from "@babylonjs/core/scene";
  * paint-like materials. Models built with it are TransformNode trees of named parts.
  */
 export class Kit {
-  readonly meshes: Mesh[] = [];
+  meshes: Mesh[] = [];
   readonly materials: StandardMaterial[] = [];
   private readonly cache = new Map<string, StandardMaterial>();
 
@@ -94,6 +94,34 @@ export class Kit {
     );
     m.scaling.set(w, h, d);
     return m;
+  }
+
+  /**
+   * Performance (SPEC-0006 step 6): every mesh of this kit that never moves on its own (not in
+   * `keep`, not under a `keep` node) becomes one mesh per material, parented to `parent` so
+   * the whole thing still moves, hides and squashes with it.
+   */
+  mergeStatic(parent: TransformNode, keep: (Mesh | TransformNode)[] = []): Mesh[] {
+    const kept = (m: Mesh) => keep.some((k) => m === k || m.isDescendantOf(k));
+    const groups = new Map<StandardMaterial, Mesh[]>();
+    for (const m of this.meshes) {
+      if (kept(m)) continue;
+      const list = groups.get(m.material as StandardMaterial) ?? [];
+      list.push(m);
+      groups.set(m.material as StandardMaterial, list);
+    }
+    // Free them from their parents first (keeping where they are): merging disposes the
+    // sources, and a disposed parent would take its children with it.
+    for (const list of groups.values()) for (const m of list) m.setParent(null);
+    const out: Mesh[] = [];
+    for (const list of groups.values()) {
+      const merged = list.length > 1 ? Mesh.MergeMeshes(list, true, true) : list[0];
+      if (!merged) continue;
+      merged.setParent(parent);
+      out.push(merged);
+    }
+    this.meshes = [...this.meshes.filter((m) => kept(m)), ...out];
+    return out;
   }
 
   dispose() {
