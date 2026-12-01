@@ -4,6 +4,7 @@ import {
   DEFAULT_SERVER_PORT,
   GAME_ROOM,
   type HeroId,
+  type HeroStats,
   type InputFrame,
   isHeroId,
   isLevelId,
@@ -36,6 +37,7 @@ export interface PlayerSnap {
   crystals: number;
   invuln: number;
   guard: number;
+  stats: HeroStats;
   downed: number;
   aim: { x: number; z: number };
   /** Seconds since the last swing. */
@@ -141,6 +143,7 @@ function toSnapshot(state: any): Snapshot {
       crystals: p.crystals,
       invuln: p.invuln,
       guard: p.guard ?? 0,
+      stats: { falls: p.falls ?? 0, knockouts: p.knockouts ?? 0, revives: p.revives ?? 0 },
       downed: p.downed,
       aim: { x: p.aimX ?? 0, z: p.aimZ ?? 1 },
       attackT: p.attackT ?? 99,

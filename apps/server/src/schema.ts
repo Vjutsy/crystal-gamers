@@ -41,6 +41,10 @@ export const PlayerState = schema(
     invuln: t.number(),
     /** Seconds until the guard is back (0 = up). */
     guard: t.float32(),
+    /** Results screen (SPEC-0008): falls, knock-outs, friends revived. */
+    falls: t.uint16(),
+    knockouts: t.uint16(),
+    revives: t.uint16(),
     downed: t.number(),
     interactHeld: t.boolean(),
     /** Weapons (SPEC-0003): aim direction and seconds since the last swing, for animation. */

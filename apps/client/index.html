@@ -123,6 +123,34 @@
         background: #c8463c;
         transition: width 0.15s;
       }
+      #boss-name.big {
+        font-size: 26px;
+        letter-spacing: 1px;
+      }
+      #boss-tip {
+        margin-top: 8px;
+        font-size: 15px;
+        line-height: 1.35;
+        color: #f3e9d8;
+      }
+      #done-team {
+        margin: 10px auto 0;
+        border-collapse: collapse;
+        font-size: 15px;
+        line-height: 1.6;
+      }
+      #done-team td,
+      #done-team th {
+        padding: 0 9px;
+      }
+      #done-team th {
+        font-weight: normal;
+        opacity: 0.7;
+        font-size: 13px;
+      }
+      #done-team tr.me {
+        color: #7fd6d0;
+      }
       #boss .thin .fill {
         background: #e8d9a0;
       }
@@ -408,12 +436,16 @@
       <span id="boss-name"></span>
       <div class="bar"><div class="fill" id="boss-hp"></div></div>
       <div class="bar thin"><div class="fill" id="boss-balance"></div></div>
+      <div id="boss-tip"></div>
     </div>
     <div id="done" hidden>
       <div class="card">
         <h2 id="done-title">Рівень пройдено!</h2>
         <div id="done-time"></div>
         <div id="done-crystals"></div>
+        <div id="done-spirits"></div>
+        <table id="done-team"></table>
+        <div id="done-best"></div>
         <button id="done-again" type="button"></button>
         <button id="done-lobby" type="button"></button>
       </div>

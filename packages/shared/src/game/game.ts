@@ -70,6 +70,18 @@ export interface HeroState {
   interactHeld: boolean;
   /** Melee cooldown, aim and throw button state (SPEC-0003). */
   weapon: WeaponState;
+  /** Running totals for the results screen (SPEC-0008). */
+  stats: HeroStats;
+}
+
+/** What a hero went through on the level (SPEC-0008). */
+export interface HeroStats {
+  /** Falls into the sea or a pit. */
+  falls: number;
+  /** Times knocked out (down, waiting for a friend). */
+  knockouts: number;
+  /** Friends this hero got back up. */
+  revives: number;
 }
 
 /** A crystal thrown out by a hit: flies, bounces, can be caught again, then vanishes. */
@@ -169,6 +181,7 @@ export function hurtHero(
   } else {
     h.downed = t.hazards.downedTime;
     h.mover = { ...h.mover, vel: { x: 0, y: 0, z: 0 }, rolling: false, spinCharge: -1 };
+    h.stats.knockouts += 1;
     events.push({ type: "downed", hero: id });
   }
 }
@@ -240,6 +253,7 @@ export function addHero(
     downed: 0,
     interactHeld: false,
     weapon: createWeaponState(),
+    stats: { falls: 0, knockouts: 0, revives: 0 },
   };
   game.heroes[id] = hero;
   return hero;
@@ -358,6 +372,7 @@ export function stepGame(
     const before = h.mover;
     h.mover = stepMover(world, h.body, h.mover, input ?? NO_MOVE, dt, centerAt(game.checkpoint, t), t);
     if (before.pos.y < t.world.killY + 5 && h.mover.pos.y > before.pos.y + 5) {
+      h.stats.falls += 1;
       events.push({ type: "respawn", hero: id });
     }
     const f = feet(h.mover.pos, t);
@@ -412,6 +427,7 @@ export function stepGame(
           o.guard = 0;
           o.invuln = t.coop.reviveInvuln;
           o.mover = { ...createMover(centerAt(f, heroTuning(o.hero))), facing: o.mover.facing };
+          h.stats.revives += 1;
           events.push({ type: "revive", hero: otherId, by: id });
           break;
         }

@@ -73,6 +73,15 @@ describe("reviving", () => {
     ).toBeLessThan(0.5);
   });
 
+  it("counts knock-outs and revives per hero for the results screen (SPEC-0008)", () => {
+    const { world, game } = setup([spikesAt(0, 4)]);
+    downHero(world, game, "a", 0);
+    play(world, game, (t) => ({ b: t < 22 ? move(0, 1) : NO_INPUT }), 40);
+    play(world, game, () => ({ b: press({ interact: true }) }), 1);
+    expect(game.heroes.a?.stats).toEqual({ falls: 0, knockouts: 1, revives: 0 });
+    expect(game.heroes.b?.stats).toEqual({ falls: 0, knockouts: 0, revives: 1 });
+  });
+
   it("a revived hero standing still does not go down again once invulnerability ends", () => {
     const { world, game } = setup([spikesAt(0, 4)]);
     downHero(world, game, "a", 0);
