@@ -27,6 +27,7 @@ import {
   stepGame,
 } from "@cg/shared";
 import { type Client, Room, ServerError } from "@colyseus/core";
+import { PLAYTEST_PREFIX, PlaytestRecorder } from "./playtest-log.ts";
 import {
   BoltState,
   BossSchema,
@@ -77,6 +78,8 @@ export class GameRoom extends Room<{ state: GameState }> {
   private seats = new Map<string, Seat>();
   private level: Level = levelById(DEFAULT_LEVEL);
   private levelId: LevelId = DEFAULT_LEVEL;
+  private recorder!: PlaytestRecorder;
+  private flushed = false;
 
   override async onCreate(options?: { level?: unknown }) {
     // The creator picks the level (SPEC-0005); joiners learn it from /room/:code.
@@ -86,6 +89,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     await initPhysics();
     this.world = new PhysicsWorld(this.level);
     this.game = createGame(this.world, this.level, []);
+    this.recorder = this.newRecorder();
     const state = new GameState();
     // Counters must start at 0: an unset number counts up from NaN and goes over the wire as 0
     // forever (round never changed, so clients missed "play again").
@@ -110,12 +114,14 @@ export class GameRoom extends Room<{ state: GameState }> {
     // "Play again" after the level is finished: a fresh level, same players and heroes.
     this.onMessage("restart", () => {
       if (this.game.finished === null) return;
+      this.flushPlaytest();
       this.world = new PhysicsWorld(this.level);
       this.game = createGame(this.world, this.level, []);
       for (const [id, p] of this.state.players) {
         addHero(this.world, this.game, id, p.slot, isHeroId(p.hero) ? p.hero : undefined);
       }
       this.state.round += 1;
+      this.recorder = this.newRecorder();
     });
     this.setSimulationInterval(() => this.tick(), SIM_DT * 1000);
   }
@@ -180,6 +186,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   override onDispose() {
+    this.flushPlaytest();
     this.world?.dispose();
   }
 
@@ -195,10 +202,27 @@ export class GameRoom extends Room<{ state: GameState }> {
       inputs[id] = seat.last;
     }
     stepGame(this.world, this.game, inputs, SIM_DT);
+    const away = new Set<string>();
+    for (const [id, p] of this.state.players) if (p.paused || !p.connected) away.add(id);
+    this.recorder.observe(this.game, away);
+    // The level is beaten: the run's log goes out now (not only when everyone leaves).
+    if (this.game.finished !== null && !this.flushed) this.flushPlaytest();
     this.state.tick++;
     for (const id of this.seats.keys()) this.writeHero(id);
     this.writeWorld();
     tickStats.add(performance.now() - t0);
+  }
+
+  private newRecorder() {
+    this.flushed = false;
+    return new PlaytestRecorder(this.levelId, this.roomId, new Date().toISOString());
+  }
+
+  /** Prints this run's playtest log (SPEC-0008) to the server output, once per run. */
+  private flushPlaytest() {
+    if (this.flushed || !this.recorder.worthKeeping(this.game)) return;
+    this.flushed = true;
+    console.log(PLAYTEST_PREFIX + JSON.stringify(this.recorder.finish(this.game)));
   }
 
   private writeHero(id: string) {
