@@ -1,6 +1,7 @@
 import { GAME_ROOM, normalizeRoomCode } from "@cg/shared";
 import { defineRoom, defineServer, matchMaker } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
+import express from "express";
 import { GameRoom } from "./GameRoom.ts";
 import { tickStats } from "./tick-stats.ts";
 
@@ -11,8 +12,11 @@ interface JsonRes {
   status(code: number): JsonRes;
 }
 
-/** Builds the game server (not listening yet), so tests can start it on any port. */
-export function createGameServer() {
+/**
+ * Builds the game server (not listening yet), so tests can start it on any port.
+ * With `staticDir` (the built client, Docker deploy) it also serves the game itself.
+ */
+export function createGameServer(staticDir?: string) {
   return defineServer({
     transport: new WebSocketTransport(),
     rooms: {
@@ -38,6 +42,7 @@ export function createGameServer() {
           full: room.clients >= room.maxClients,
         });
       });
+      if (staticDir) app.use(express.static(staticDir));
     },
   });
 }

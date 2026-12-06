@@ -20,6 +20,45 @@
 
 Коли GitHub-акаунт буде підключено до Render, сервер оновлюватиметься сам після злиття в `main` (якщо змінилися `apps/server`, `packages/shared` чи lock-файл).
 
+## Свій сервер — Docker + nginx
+
+Один контейнер віддає і гру (зібраний клієнт), і ігровий сервер на одному порту. Клієнт зібраний із `VITE_SERVER_URL=same-origin`, тобто підключається до того сайту, з якого його відкрили: домен у збірку вписувати не треба.
+
+- `Dockerfile`: збирається на Node + pnpm, запускається на `oven/bun` distroless. У ньому немає shell і `node_modules`, лише bun і один файл `index.js`, куди esbuild зібрав сервер з усіма залежностями (`build.mjs --standalone`).
+- `compose.yaml`: відкриває порт тільки на `127.0.0.1` (типово 2567), тож ззовні до контейнера можна дістатися лише через nginx. Стан здоров'я перевіряє сам bun через `/health`.
+- `Makefile`: `make help` показує всі команди.
+
+Перший запуск на сервері (потрібні Docker із compose, git і make):
+
+```bash
+git clone https://github.com/Vjutsy/crystal-gamers.git && cd crystal-gamers
+make up             # зібрати й запустити (PORT=3000 make up — інший порт)
+make health         # {"ok":true,...}
+```
+
+Оновлення: `make deploy`. Ця команда робить `git pull`, перезбирає образ, перезапускає контейнер і перевіряє `/health`. Решта команд: `make logs`, `make ps`, `make down`, `make playtest-log` (рядки `PLAYTEST` → `playtest.log`, далі `pnpm --filter @cg/server report playtest.log -o report.html`).
+
+nginx на хості (HTTPS налаштовується як для будь-якого іншого сайту). Головне — пропустити WebSocket:
+
+```nginx
+server {
+    server_name game.example.com;
+    # listen 443 ssl; ssl_certificate ...;
+
+    location / {
+        proxy_pass http://127.0.0.1:2567;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 1h;   # a game session is one long WebSocket
+    }
+}
+```
+
+Кімнати живуть у пам'яті, тому під час `make deploy` гравців, які саме грають, відключить. Оновлюй сервер, коли ніхто не грає.
+
 ## Перевірка навантаження
 
 ```
