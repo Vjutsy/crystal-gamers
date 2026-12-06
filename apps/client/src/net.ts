@@ -119,8 +119,12 @@ export interface Net {
 /** Public game server on Render Free (docs/deploy.md). VITE_SERVER_URL overrides it. */
 const HOSTED_SERVER_URL = "wss://crystal-gamers-server.onrender.com";
 
+/** VITE_SERVER_URL="same-origin" means the server that served the page (Docker deploy). */
 export function serverUrl(): string | null {
   const fromEnv = import.meta.env.VITE_SERVER_URL as string | undefined;
+  if (fromEnv === "same-origin") {
+    return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`;
+  }
   if (fromEnv) return fromEnv;
   if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
     return `ws://${location.hostname}:${DEFAULT_SERVER_PORT}`;
