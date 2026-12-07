@@ -24,19 +24,33 @@
 
 Один контейнер віддає і гру (зібраний клієнт), і ігровий сервер на одному порту. Клієнт зібраний із `VITE_SERVER_URL=same-origin`, тобто підключається до того сайту, з якого його відкрили: домен у збірку вписувати не треба.
 
-- `Dockerfile`: збирається на Node + pnpm, запускається на `oven/bun` distroless. У ньому немає shell і `node_modules`, лише bun і один файл `index.js`, куди esbuild зібрав сервер з усіма залежностями (`build.mjs --standalone`).
+Збирає все не сервер, а комп'ютер розробника: `make build` (потрібен pnpm) кладе готові файли в теку `build/` — `index.js` (сервер, esbuild зібрав його з усіма залежностями, `build.mjs --standalone`) і `public/` (клієнт). Теку `build/` **комітимо в git**. Сервер робить лише `git pull` і копіює `build/` в образ — без Node, pnpm і компіляції, це кілька секунд.
+
+- `Dockerfile`: один шар на `oven/bun` distroless, який копіює `build/`. У ньому немає shell і `node_modules`, лише bun і готові файли. `.dockerignore` пропускає в Docker тільки `build/`.
 - `compose.yaml`: відкриває порт тільки на `127.0.0.1` (типово 2567), тож ззовні до контейнера можна дістатися лише через nginx. Стан здоров'я перевіряє сам bun через `/health`.
 - `Makefile`: `make help` показує всі команди.
 
-Перший запуск на сервері (потрібні Docker із compose, git і make):
+Випуск нової версії:
+
+```bash
+# на своєму комп'ютері
+make build                       # зібрати клієнт і сервер у build/
+git add build && git commit -m "build: update deploy bundle"   # і в main через PR
+# на сервері
+make deploy                      # git pull → образ із build/ → перезапуск → /health
+```
+
+Якщо змінили код, але забули `make build`, сервер розгорне стару збірку з `build/`.
+
+Перший запуск на сервері (потрібні Docker із compose, git і make; pnpm не потрібен):
 
 ```bash
 git clone https://github.com/Vjutsy/crystal-gamers.git && cd crystal-gamers
-make up             # зібрати й запустити (PORT=3000 make up — інший порт)
+make up             # спакувати build/ в образ і запустити (PORT=3000 make up — інший порт)
 make health         # {"ok":true,...}
 ```
 
-Оновлення: `make deploy`. Ця команда робить `git pull`, перезбирає образ, перезапускає контейнер і перевіряє `/health`. Решта команд: `make logs`, `make ps`, `make down`, `make playtest-log` (рядки `PLAYTEST` → `playtest.log`, далі `pnpm --filter @cg/server report playtest.log -o report.html`).
+`make up` щоразу перепаковує образ із поточної `build/` (Docker бере незмінні шари з кешу). Решта команд: `make logs`, `make ps`, `make down`, `make playtest-log` (рядки `PLAYTEST` → `playtest.log`, далі `pnpm --filter @cg/server report playtest.log -o report.html`).
 
 nginx на хості (HTTPS налаштовується як для будь-якого іншого сайту). Головне — пропустити WebSocket:
 

@@ -1,11 +1,3 @@
-**/node_modules
-**/dist
-.git
-.github
-.claude
-docs
-tools
-coverage
-*.log
-.env
-.env.*
+# The image is made only from the pre-built build/ (see Dockerfile).
+*
+!build

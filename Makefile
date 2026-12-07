@@ -1,16 +1,29 @@
-# Own-server deploy (docs/deploy.md). Run on the server inside the repo checkout.
+# Own-server deploy (docs/deploy.md).
+# Dev machine: `make build`, commit build/. Server (repo checkout): `make deploy` or `make up`.
 PORT ?= 2567
 COMPOSE := PORT=$(PORT) docker compose
 
-.PHONY: help build up down restart deploy logs ps health playtest-log
+.PHONY: help build image up down restart deploy logs ps health playtest-log check-build
 
 help: ## Show these commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-13s %s\n", $$1, $$2}'
 
-build: ## Build the image (client + server)
+build: ## (dev machine, needs pnpm) Build client + server into build/ — commit it
+	VITE_SERVER_URL=same-origin pnpm --filter @cg/client build
+	pnpm --filter @cg/server build --standalone
+	rm -rf build
+	mkdir -p build/public
+	cp apps/server/dist/index.js apps/server/dist/index.js.map build/
+	cp -R apps/client/dist/. build/public/
+	@du -sh build
+
+check-build:
+	@test -f build/index.js || { echo "build/ is missing: run 'make build' on a dev machine and commit it"; exit 1; }
+
+image: check-build ## Pack build/ into the image (no compiling)
 	$(COMPOSE) build
 
-up: ## Build if needed and start in the background
+up: check-build ## Re-pack the image from build/ and start in the background
 	$(COMPOSE) up -d --build
 
 down: ## Stop and remove the container
@@ -19,9 +32,9 @@ down: ## Stop and remove the container
 restart: ## Restart without rebuilding
 	$(COMPOSE) restart
 
-deploy: ## Pull main, rebuild, restart, check health
+deploy: ## Pull main, re-pack the image from build/, restart, check health
 	git pull --ff-only
-	$(COMPOSE) up -d --build
+	@$(MAKE) --no-print-directory up
 	docker image prune -f
 	@sleep 3
 	@$(MAKE) --no-print-directory health
