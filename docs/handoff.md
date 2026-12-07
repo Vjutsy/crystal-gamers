@@ -12,7 +12,7 @@
 - Галерея поз героїв: https://vjutsy.github.io/crystal-gamers/gallery.html (`?hero=erl` — один герой зблизька).
 - Репозиторій: https://github.com/Vjutsy/crystal-gamers (публічний, акаунт Vjutsy).
 - Сервер: Render Free (Франкфурт), `wss://crystal-gamers-server.onrender.com`, перевірка — `/health`. Після змін у `apps/server` чи `packages/shared` на сторінці сервісу в Render треба натиснути **Manual Deploy → Deploy latest commit** ([deploy.md](deploy.md)).
-- Свій сервер: Docker (bun distroless) + `make` за nginx авторки, див. [deploy.md](deploy.md#свій-сервер--docker--nginx).
+- Свій сервер: Docker (bun distroless) + `make` за nginx авторки; збірка — `make build` на своєму комп'ютері й коміт `build/`, на сервері — `make deploy`, див. [deploy.md](deploy.md#свій-сервер--docker--nginx).
 
 ## Що вже є в грі
 

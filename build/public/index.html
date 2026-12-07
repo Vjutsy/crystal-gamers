@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Crystal Gamers</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l8 10-8 18-8-18z' fill='%23ff2e88'/%3E%3C/svg%3E"
+    />
+    <style>html,body{background:#3a7bff;height:100%;margin:0;font-family:system-ui,sans-serif;overflow:hidden}#game{touch-action:none;outline:none;width:100%;height:100%;display:block}#hud{color:#fff;text-shadow:0 2px #00000059;pointer-events:none;font-size:15px;line-height:1.5;position:fixed;top:16px;left:16px}#hud b{font-size:22px}#invite{pointer-events:auto;font:inherit;color:#fff;cursor:pointer;background:#0006;border:0;border-radius:8px;margin-top:6px;padding:4px 10px}#fps{color:#fff;background:#00000073;border-radius:6px;padding:3px 8px;font:12px ui-monospace,monospace;position:fixed;top:10px;right:12px}#audio-ui{color:#fff;text-align:right;z-index:1600;font-size:14px;position:fixed;bottom:12px;right:12px}#audio-toggle{font:inherit;color:#fff;cursor:pointer;background:#0006;border:0;border-radius:50%;width:38px;height:38px;font-size:18px}#audio-panel{text-align:left;background:#00000080;border-radius:10px;margin-bottom:8px;padding:10px 12px}#audio-panel label{margin:4px 0;display:block}#audio-panel input[type=range]{vertical-align:middle;width:140px}#boss{color:#fff;text-align:center;text-shadow:0 2px #00000059;pointer-events:none;width:min(480px,70vw);font-size:15px;position:fixed;top:14px;left:50%;transform:translate(-50%)}#boss .bar{background:#00000073;border-radius:6px;height:12px;margin-top:4px;overflow:hidden}#boss .bar.thin{width:60%;height:6px;margin:4px auto 0}#boss .fill{background:#c8463c;height:100%;transition:width .15s}#boss-name.big{letter-spacing:1px;font-size:26px}#boss-tip{color:#f3e9d8;margin-top:8px;font-size:15px;line-height:1.35}#done-team{border-collapse:collapse;margin:10px auto 0;font-size:15px;line-height:1.6}#done-team td,#done-team th{padding:0 9px}#done-team th{opacity:.7;font-size:13px;font-weight:400}#done-team tr.me{color:#7fd6d0}#boss .thin .fill{background:#e8d9a0}#done,#pause{z-index:1500;color:#f4ecdc;text-align:center;background:#1e1a168c;place-items:center;display:grid;position:fixed;inset:0}#done[hidden],#pause[hidden]{display:none}#done .card,#pause .card{background:#28221ceb;border-radius:14px;padding:24px 36px;font-size:17px;line-height:1.7}#done h2,#pause h2{margin:0 0 8px;font-size:28px}#pause .note{opacity:.8;font-size:14px}#pause table{border-collapse:collapse;text-align:left;margin:8px auto 0;font-size:15px;line-height:1.5}#pause td:first-child{color:#7fd6d0;white-space:nowrap;text-align:right;padding-right:14px}#done button,#pause button{font:inherit;color:#1c1a17;cursor:pointer;background:#3fb8ac;border:0;border-radius:8px;margin:12px 6px 0;padding:6px 16px}#lobby{z-index:2000;background:#141e3c8c;place-items:center;display:grid;position:fixed;inset:0}#lobby .card{color:#fff;background:#1d2333;border-radius:14px;flex-direction:column;gap:10px;width:min(340px,90vw);padding:22px;display:flex;box-shadow:0 10px 40px #0006}#lobby [hidden]{display:none}#lobby .card.wide{width:min(760px,94vw)}#lobby h2{text-align:center;margin:0;font-size:20px}#lobby .heroes{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;display:grid}#lobby button.hero{color:#fff;border:2px solid #3a4560;border-top:6px solid var(--hero);background:#111622;flex-direction:column;align-items:center;gap:6px;padding:12px 8px;font-weight:400;display:flex}#lobby button.hero.chosen{border-color:var(--hero);box-shadow:0 0 0 2px var(--hero)}#lobby button.hero.taken{filter:grayscale();opacity:.45}#lobby .hero strong{font-size:17px}#lobby .hero em{opacity:.85;text-align:center;font-size:12px;font-style:normal}#lobby .hero small{font-size:12px}#lobby .silhouette{width:72px;height:120px}#lobby .hero dl{text-align:left;grid-template-columns:auto auto;gap:2px 8px;margin:0;font-size:12px;display:grid}#lobby .hero dt{opacity:.75}#lobby .hero dd{color:var(--hero);letter-spacing:1px;filter:brightness(1.4);margin:0}#lobby h1{text-align:center;margin:0 0 6px;font-size:24px}#lobby label{opacity:.85;flex-direction:column;gap:4px;font-size:13px;display:flex}#lobby input,#lobby button{font:inherit;border:1px solid #3a4560;border-radius:8px;padding:9px 12px;font-size:16px}#lobby input{color:#fff;background:#111622}#lobby .code{text-transform:uppercase;letter-spacing:.15em;width:5.5em}#lobby button{color:#10202a;cursor:pointer;background:#2fd5c8;border:0;font-weight:600}#lobby button.quiet{color:#cfd6e6;background:0 0;border:1px solid #3a4560;font-weight:400}#lobby button:disabled{opacity:.5;cursor:default}#lobby .row{gap:8px;display:flex}#lobby .row button{flex:1}#lobby .or{opacity:.7;text-align:center;margin:2px 0 -4px;font-size:13px}#lobby .message{opacity:.9;min-height:1.3em;margin:0;font-size:13px}#lobby .message.error{color:#ff8f8f}#labels{pointer-events:none;position:fixed;inset:0;overflow:hidden}.lesson{color:#f3e9d8;text-align:center;opacity:0;background:#1c1816d1;border:1px solid #7fd6d0b3;border-radius:8px;max-width:300px;padding:6px 10px;font-size:14px;line-height:1.3;transition:opacity .25s;position:absolute;top:0;left:0}.lesson.on{opacity:1}.nick{color:#fff;white-space:nowrap;background:#00000073;border-radius:6px;padding:1px 6px;font-size:13px;position:absolute;top:0;left:0}</style>
+    <script type="module" crossorigin src="/assets/main-6d6MHrk-.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-XKyaHtl9.js">
+    <link rel="modulepreload" crossorigin href="/assets/decorators-CM9EDjGu.js">
+    <link rel="modulepreload" crossorigin href="/assets/engineStore-Bn2tApal.js">
+    <link rel="modulepreload" crossorigin href="/assets/performanceConfigurator-UtxC_Odd.js">
+    <link rel="modulepreload" crossorigin href="/assets/math.scalar.functions-Bcxiuh2E.js">
+    <link rel="modulepreload" crossorigin href="/assets/halfFloat-Cfx5m4ll.js">
+    <link rel="modulepreload" crossorigin href="/assets/math.color.pure-DJks6Lsk.js">
+    <link rel="modulepreload" crossorigin href="/assets/precisionDate-BGTajDxI.js">
+    <link rel="modulepreload" crossorigin href="/assets/logger-CuBYPcDK.js">
+    <link rel="modulepreload" crossorigin href="/assets/tools.pure-C5oekhaI.js">
+    <link rel="modulepreload" crossorigin href="/assets/baseTexture.pure-psRvO9RQ.js">
+    <link rel="modulepreload" crossorigin href="/assets/shaderStore-D-XQlhUT.js">
+    <link rel="modulepreload" crossorigin href="/assets/groundBuilder-CIfpbc53.js">
+    <link rel="modulepreload" crossorigin href="/assets/dumpTools.pure-Dj2yDF6q.js">
+  </head>
+  <body>
+    <canvas id="game" tabindex="0"></canvas>
+    <div id="labels"></div>
+    <div id="audio-ui" hidden>
+      <div id="audio-panel" hidden>
+        <label>Звуки <input id="vol-sfx" type="range" min="0" max="100" /></label>
+        <label>Музика <input id="vol-music" type="range" min="0" max="100" /></label>
+        <label><input id="vol-mute" type="checkbox" /> Без звуку (M)</label>
+        <div style="margin-top: 6px">
+          Якість:
+          <label style="display: inline"><input type="radio" name="quality" value="high" /> висока</label>
+          <label style="display: inline"><input type="radio" name="quality" value="low" /> низька</label>
+        </div>
+        <div style="opacity: 0.75; font-size: 12px">F3 — лічильник FPS</div>
+      </div>
+      <button id="audio-toggle" type="button" aria-label="Налаштування">⚙</button>
+    </div>
+    <div id="fps" hidden></div>
+    <div id="hud">
+      <b>Crystal Gamers</b><br />
+      <span id="status">…</span><br />
+      <span id="crystals"></span><br />
+      <span id="guard"></span><br />
+      <span id="spirits"></span><br />
+      <span id="hint"></span><br />
+      <button id="invite" type="button" hidden></button>
+    </div>
+    <div id="boss" hidden>
+      <span id="boss-name"></span>
+      <div class="bar"><div class="fill" id="boss-hp"></div></div>
+      <div class="bar thin"><div class="fill" id="boss-balance"></div></div>
+      <div id="boss-tip"></div>
+    </div>
+    <div id="done" hidden>
+      <div class="card">
+        <h2 id="done-title">Рівень пройдено!</h2>
+        <div id="done-time"></div>
+        <div id="done-crystals"></div>
+        <div id="done-spirits"></div>
+        <table id="done-team"></table>
+        <div id="done-best"></div>
+        <button id="done-again" type="button"></button>
+        <button id="done-lobby" type="button"></button>
+      </div>
+    </div>
+    <div id="pause" hidden>
+      <div class="card">
+        <h2 id="pause-title">Пауза</h2>
+        <div class="note" id="pause-note"></div>
+        <table id="pause-keys"></table>
+        <button id="pause-resume" type="button"></button>
+        <button id="pause-settings" type="button"></button>
+        <button id="pause-lobby" type="button"></button>
+      </div>
+    </div>
+  </body>
+</html>
